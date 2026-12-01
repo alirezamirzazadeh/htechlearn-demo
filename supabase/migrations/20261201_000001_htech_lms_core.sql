@@ -560,8 +560,8 @@ for insert to authenticated with check (
 drop policy if exists htech_lms_submissions_student_update on public.assignment_submissions;
 create policy htech_lms_submissions_student_update on public.assignment_submissions
 for update to authenticated
-using (student_id = auth.uid() and score is null and public.htech_lms_exam_is_open(exam_id))
-with check (student_id = auth.uid() and score is null and public.htech_lms_exam_is_open(exam_id));
+using (student_id = auth.uid() and score is null)
+with check (student_id = auth.uid() and score is null);
 drop policy if exists htech_lms_submissions_teacher_update on public.assignment_submissions;
 create policy htech_lms_submissions_teacher_update on public.assignment_submissions
 for update to authenticated
@@ -612,8 +612,8 @@ for insert to authenticated with check (
 drop policy if exists htech_lms_attempts_student_update on public.exam_attempts;
 create policy htech_lms_attempts_student_update on public.exam_attempts
 for update to authenticated
-using (student_id = auth.uid() and score is null)
-with check (student_id = auth.uid() and score is null);
+using (student_id = auth.uid() and score is null and public.htech_lms_exam_is_open(exam_id))
+with check (student_id = auth.uid() and score is null and public.htech_lms_exam_is_open(exam_id));
 drop policy if exists htech_lms_attempts_teacher_update on public.exam_attempts;
 create policy htech_lms_attempts_teacher_update on public.exam_attempts
 for update to authenticated
