@@ -784,15 +784,38 @@ values (
     'text/plain'
   ]
 )
-on conflict (id) do nothing;
+on conflict (id) do update set
+  name = excluded.name,
+  public = false,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
 
+-- Students can read only released teaching files and their own submissions.
+-- Teachers/admins can read files belonging to classes they manage.
 drop policy if exists htech_lms_storage_select on storage.objects;
 create policy htech_lms_storage_select on storage.objects
 for select to authenticated using (
   bucket_id = 'htech-course-files'
   and (
-    public.htech_lms_is_staff()
-    or public.htech_lms_is_enrolled(((storage.foldername(name))[1])::uuid)
+    public.htech_lms_can_manage_class(((storage.foldername(name))[1])::uuid)
+    or (
+      (storage.foldername(name))[2] = 'materials'
+      and exists (
+        select 1 from public.materials m
+        left join public.sessions s on s.id = m.session_id
+        where m.class_id = ((storage.foldername(name))[1])::uuid
+          and m.storage_path = storage.objects.name
+          and m.material_type = 'file'
+          and m.is_published = true
+          and public.htech_lms_is_enrolled(m.class_id)
+          and (m.session_id is null or s.status = 'held')
+      )
+    )
+    or (
+      (storage.foldername(name))[2] = 'submissions'
+      and (storage.foldername(name))[3] = auth.uid()::text
+      and public.htech_lms_is_enrolled(((storage.foldername(name))[1])::uuid)
+    )
   )
 );
 
