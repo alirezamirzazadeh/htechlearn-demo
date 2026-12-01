@@ -1,7 +1,7 @@
 # HTech Learn
 ## راهنمای عملی مدرس و دانشجو
 **سامانه آموزشی دکتر علیرضا میرزازاده | طراحی و توسعه: H Tech**  
-نسخه راهنما: ۱٫۱ — ۲ دسامبر ۲۰۲۶
+نسخه راهنما: ۱٫۲ — ۲ دسامبر ۲۰۲۶
 
 **آدرس سامانه:** https://alirezamirzadeh.github.io/htechlearn-demo/
 
@@ -29,7 +29,7 @@ HTech Learn برای مدیریت یکپارچه کلاس‌ها، جلسات، 
 
 ### پیش‌نیاز مهم راه‌اندازی
 
-برای راه‌اندازی کامل، دو فایل SQL وجود دارد و باید به همین ترتیب در Supabase اجرا شوند:
+برای راه‌اندازی کامل، سه فایل SQL وجود دارد و باید به همین ترتیب در Supabase اجرا شوند:
 
 ۱. ساخت جدول profiles، Trigger ثبت‌نام، نقش‌ها و سیاست پایه RLS:
 `supabase/migrations/20261130_000001_student_approval.sql`
@@ -43,36 +43,30 @@ https://raw.githubusercontent.com/alirezamirzazadeh/htechlearn-demo/main/supabas
 لینک:
 https://raw.githubusercontent.com/alirezamirzazadeh/htechlearn-demo/main/supabase/migrations/20261201_000001_htech_lms_core.sql
 
-اگر جدول profiles و Trigger ثبت‌نام قبلاً ایجاد شده‌اند، فایل اول را دوباره اجرا نکنید؛ ابتدا وجود جدول، ستون‌ها و Trigger را بررسی کنید. تا پیش از اجرای migrationهای لازم، پنل آموزشی نمی‌تواند داده‌های کلاس و تکلیف را بارگذاری کند.
+۳. اعتبارسنجی شماره همراه، کنترل کد دانشجویی تکراری و افزودن آزمون آمادگی مدیر:
+`supabase/migrations/20261202_000001_registration_hardening.sql`
+
+لینک:
+https://raw.githubusercontent.com/alirezamirzazadeh/htechlearn-demo/main/supabase/migrations/20261202_000001_registration_hardening.sql
+
+اگر جدول profiles و Trigger ثبت‌نام قبلاً ایجاد شده‌اند، فایل اول را دوباره اجرا نکنید؛ ابتدا وجود جدول، ستون‌ها و Trigger را بررسی کنید. هر سه migration لازم باید به ترتیب اجرا شده باشند. پس از ورود با حساب admin، دکمه «بررسی آمادگی سامانه» را بزنید؛ همه موارد باید موفق باشند. این آزمون ساختار پایگاه داده را بررسی می‌کند و جایگزین آزمایش واقعی ارسال ایمیل تأیید نیست.
 
 ## ۳. آماده‌سازی پیش از آموزش فردا
 
 این کنترل‌ها را پیش از ورود استاد و دانشجویان انجام دهید:
 
 1. وارد پروژه Supabase مربوط به HTech Learn شوید.
-2. اگر جدول profiles و Trigger ساخت پروفایل وجود ندارند، فایل اول را در SQL Editor اجرا کنید.
-3. سپس فایل دوم را در یک Query جداگانه اجرا کنید.
-4. پیام Success. No rows returned را برای هر فایل بررسی کنید.
-5. در Table Editor وجود جدول‌های زیر را بررسی کنید:
-   - universities
-   - courses
-   - terms
-   - classes
-   - class_enrollments
-   - sessions
-   - materials
-   - assignments
-   - assignment_submissions
-   - exams
-   - exam_attempts
-   - messages
-   - student_notes
-   - student_bookmarks
-   - student_reminders
-7. در Storage باید Bucket خصوصی htech-course-files ایجاد شده باشد.
-8. حساب استاد باید ابتدا در Supabase Auth ثبت‌نام کند؛ سپس بخش Bootstrap کامنت‌شده انتهای فایل اول را با ایمیل دقیق استاد ویرایش و جداگانه اجرا کنید تا role=admin و approval_status=approved شود. دقیقاً یک ردیف باید به‌روزرسانی شود.
-9. صفحه سامانه را با Ctrl + F5 تازه‌سازی کنید.
-10. با حساب مدیر وارد شوید و از بخش مدیریت، وضعیت درخواست‌های دانشجویی را بررسی کنید.
+2. اگر جدول profiles و Trigger ساخت پروفایل وجود ندارند، migration پایه را اجرا کنید؛ اگر از قبل وجود دارند، ساختار و Trigger را بررسی کنید و از اجرای مجدد بدون بررسی خودداری کنید.
+3. migration آموزشی را اجرا کنید.
+4. migration سوم (اعتبارسنجی ثبت‌نام و بررسی آمادگی) را اجرا کنید.
+5. پیام Success. No rows returned را برای هر فایل بررسی کنید.
+6. در Table Editor وجود جدول‌های آموزشی را بررسی کنید: universities، courses، terms، classes، class_enrollments، sessions، materials، assignments، assignment_submissions، exams، exam_attempts، messages، student_notes، student_bookmarks و student_reminders.
+7. در Storage وجود Bucket خصوصی htech-course-files را بررسی کنید.
+8. در Supabase → Authentication → URL Configuration، مقدار Site URL و Redirect URL را روی آدرس دقیق GitHub Pages تنظیم کنید.
+9. تأیید ایمیل و SMTP/Email provider را با یک حساب آزمایشی بررسی کنید.
+10. حساب استاد را در Supabase Auth ثبت‌نام کنید؛ سپس بخش Bootstrap انتهای migration اول را با ایمیل دقیق استاد اجرا کنید. دقیقاً یک ردیف باید به role=admin و approval_status=approved تغییر کند.
+11. وارد سامانه شوید و از پنل مدیریت روی «بررسی آمادگی سامانه» بزنید. تمام موارد پایگاه داده باید موفق باشند.
+12. یک ثبت‌نام آزمایشی با ایمیل تحت کنترل خودتان انجام دهید، لینک تأیید را باز کنید، عضویت را تأیید کنید و ورود دانشجو را آزمایش کنید.
 
 **حساب مدیر/استاد:** از حسابی استفاده کنید که در Supabase با نقش admin و وضعیت approved تنظیم شده است. روش Bootstrap در انتهای فایل SQL اول قرار دارد. رمز عبور را در این سند یا در فایل‌های آموزشی ثبت نکنید.
 
