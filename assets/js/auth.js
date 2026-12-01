@@ -363,6 +363,7 @@
         ['تابع ساخت پروفایل', data.signup_function],
         ['یکتایی کد دانشجویی', data.student_code_unique_index],
         ['امنیت RLS پروفایل‌ها', data.profiles_rls],
+        ['مجاز بودن نقش مدیر در ساختار پروفایل', data.admin_role_supported],
         ['جداول آموزشی', Array.isArray(data.missing_lms_tables) && data.missing_lms_tables.length === 0],
         ['سیاست‌های RLS جداول آموزشی', Array.isArray(data.missing_lms_rls) && data.missing_lms_rls.length === 0],
         ['فضای ذخیره‌سازی خصوصی فایل‌ها', data.private_storage_bucket]
