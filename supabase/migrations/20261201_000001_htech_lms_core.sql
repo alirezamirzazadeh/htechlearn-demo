@@ -693,7 +693,14 @@ drop policy if exists htech_lms_storage_insert on storage.objects;
 create policy htech_lms_storage_insert on storage.objects
 for insert to authenticated with check (
   bucket_id = 'htech-course-files'
-  and public.htech_lms_can_manage_class(((storage.foldername(name))[1])::uuid)
+  and (
+    public.htech_lms_can_manage_class(((storage.foldername(name))[1])::uuid)
+    or (
+      public.htech_lms_is_enrolled(((storage.foldername(name))[1])::uuid)
+      and (storage.foldername(name))[2] = 'submissions'
+      and (storage.foldername(name))[3] = auth.uid()::text
+    )
+  )
 );
 
 drop policy if exists htech_lms_storage_update on storage.objects;
