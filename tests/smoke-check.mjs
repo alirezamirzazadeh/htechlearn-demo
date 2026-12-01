@@ -1,42 +1,51 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { Script, createContext } from 'node:vm';
 import assert from 'node:assert/strict';
-const root = new URL('../', import.meta.url);
-const read = (p) => readFileSync(new URL(p, root), 'utf8');
+
+const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const html = read('index.html');
-const css = read('assets/css/app.css');
-const app = read('assets/js/app.js');
-const data = read('assets/js/demo-data.js');
-assert.match(html, /assets\/css\/app\.css/);
-assert.match(html, /assets\/js\/demo-data\.js/);
-assert.match(html, /assets\/js\/app\.js/);
-assert.ok(css.includes('body.dark'));
-assert.ok(app.includes('function examsPage'));
-assert.ok(app.includes('function messagesPage'));
-assert.ok(app.includes('function notesPage'));
-assert.ok(app.includes('function assistantPage'));
-assert.ok(app.includes('function resourceFilesSection'));
-assert.ok(app.includes('accounting-principles-chapter-01.pdf'));
-assert.ok(app.includes('financial-literacy-charter.pdf'));
-assert.ok(app.includes('accounting-course-outline.xlsx'));
-assert.ok(data.includes('دانشگاه تهران'));
-new Script(data, { filename: 'demo-data.js' });
-new Script(app, { filename: 'app.js' });
-for (const p of ['assets/img/favicon.svg','docs/GITHUB-PAGES-FA.md','docs/DEMO-GUIDE-FA.md','docs/REQUIREMENTS-MAP-FA.md','docs/LIMITATIONS-FA.md','docs/CLASS-MATERIALS-FA.md','assets/files/accounting-principles-chapter-01.pdf','assets/files/financial-literacy-charter.pdf','assets/files/accounting-course-outline.xlsx','.nojekyll']) assert.ok(existsSync(new URL(p, root)), `Missing ${p}`);
+const auth = read('assets/js/auth.js');
+const lms = read('assets/js/lms.js');
+const css = read('assets/css/lms.css');
+const sql = read('supabase/migrations/20261201_000001_htech_lms_core.sql');
 
-const sandbox = {
-  localStorage: { getItem: () => null, setItem: () => {} },
-  document: { addEventListener: () => {}, querySelector: () => ({ innerHTML: '' }), body: { classList: { toggle: () => {} } } },
-  setTimeout, clearTimeout, console
-};
+assert.match(html, /assets\/css\/lms\.css/);
+assert.match(html, /assets\/js\/lms\.js/);
+assert.match(html, /assets\/js\/auth\.js/);
+assert.ok(html.indexOf('assets/js/lms.js') < html.indexOf('assets/js/auth.js'),
+  'LMS module must load before the authentication gate.');
+assert.ok(!html.includes('assets/js/demo-data.js'), 'Live page must not load demo seed data.');
+assert.ok(!html.includes('assets/js/app.js'), 'Live page must not load the localStorage prototype.');
+
+assert.match(auth, /formElement\.reset\(\)/);
+assert.doesNotMatch(auth, /event\.currentTarget\.reset\(\)/);
+assert.match(auth, /window\.HTechLMS\.mount\(profile, client\)/);
+assert.match(lms, /client\.from\('classes'\)/);
+assert.match(lms, /client\.from\('assignment_submissions'\)/);
+assert.match(lms, /createSignedUrl/);
+assert.match(lms, /mark-held/);
+assert.match(css, /Vazirmatn/);
+assert.match(css, /--lms-gold/);
+
+assert.match(sql, /create table if not exists public\.class_enrollments/);
+assert.match(sql, /create table if not exists public\.materials/);
+assert.match(sql, /create table if not exists public\.assignment_submissions/);
+assert.match(sql, /alter table public\.classes enable row level security/);
+assert.match(sql, /htech_lms_protect_assignment_grade/);
+assert.match(sql, /htech_lms_storage_insert/);
+
+for (const p of [
+  'assets/img/favicon.svg',
+  'assets/files/accounting-principles-chapter-01.pdf',
+  'assets/files/financial-literacy-charter.pdf',
+  'assets/files/accounting-course-outline.xlsx',
+  'docs/HTECH-LEARN-USER-GUIDE-FA.md'
+]) assert.ok(existsSync(new URL('../' + p, import.meta.url)), 'Missing ' + p);
+
+const sandbox = { document:{getElementById:()=>({})}, window:{}, setTimeout, clearTimeout };
+sandbox.window = sandbox;
 const context = createContext(sandbox);
-new Script(data, { filename: 'demo-data.js' }).runInContext(context);
-new Script(app, { filename: 'app.js' }).runInContext(context);
-const studentResources = new Script("role='student'; resourceFilesSection()").runInContext(context);
-assert.equal((studentResources.match(/class="card resource-card"/g) || []).length, 3,
-  'Student should see the three lesson-one attachments after the first session is held.');
-assert.match(studentResources, /accounting-principles-chapter-01\.pdf/);
-assert.match(studentResources, /financial-literacy-charter\.pdf/);
-assert.match(studentResources, /accounting-course-outline\.xlsx/);
+new Script(lms, {filename:'lms.js'}).runInContext(context);
+assert.equal(typeof sandbox.HTechLMS.mount, 'function');
 
-console.log('HTech Learn demo package checks passed.');
+console.log('HTech Learn live LMS checks passed.');
