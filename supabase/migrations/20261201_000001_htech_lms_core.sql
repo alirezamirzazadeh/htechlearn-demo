@@ -176,7 +176,8 @@ create table if not exists public.exams (
   is_published boolean not null default false,
   created_by uuid references public.profiles(id) on delete set null,
   created_at timestamptz not null default now(),
-  check (jsonb_typeof(questions) = 'array')
+  check (jsonb_typeof(questions) = 'array'),
+  check (closes_at is null or opens_at is null or closes_at > opens_at)
 );
 
 create table if not exists public.exam_attempts (
@@ -427,6 +428,23 @@ begin
   from public.profiles where id = new.student_id;
   if v_role is distinct from 'student' or v_approval is distinct from 'approved' then
     raise exception 'فقط حساب دانشجویی تأییدشده می‌تواند به کلاس اضافه شود.';
+  end if;
+
+  if new.status = 'active' and (
+    tg_op = 'INSERT'
+    or old.status is distinct from 'active'
+    or old.class_id is distinct from new.class_id
+  ) then
+    if (
+      select count(*) from public.class_enrollments e
+      where e.class_id = new.class_id
+        and e.status = 'active'
+        and e.id <> new.id
+    ) >= (
+      select c.capacity from public.classes c where c.id = new.class_id
+    ) then
+      raise exception 'ظرفیت این کلاس تکمیل شده است.';
+    end if;
   end if;
   return new;
 end;
