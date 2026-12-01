@@ -128,6 +128,9 @@
     }
     const auth = await client.auth.getUser();
     data.email = auth.data && auth.data.user ? auth.data.user.email : '';
+    if (!selectedClassId || !data.classes.some(c => c.id === selectedClassId)) {
+      selectedClassId = data.classes[0] ? data.classes[0].id : '';
+    }
   }
 
   function shell() {
@@ -152,6 +155,7 @@
         '</main></div>';
     root.onclick = onClick;
     root.onsubmit = onSubmit;
+    root.onchange = onChange;
   }
 
   function stat(label, value, symbol) {
@@ -338,7 +342,8 @@
       return card(m.title, type + (s ? ' · جلسه ' + fa(s.session_number) : ' · منبع عمومی'),
         content + '<div class="lms-card-actions">' +
         (m.material_type === 'text' ? '' : actionBtn(m.material_type === 'file' ? 'دریافت فایل' : 'باز کردن منبع','open-material',m.id,'primary')) +
-        (teacher ? statusTag(m.is_published ? 'منتشر شده' : 'پیش‌نویس',m.is_published ? 'green' : 'amber') : '') +
+        (teacher ? statusTag(m.is_published ? 'منتشر شده' : 'پیش‌نویس',m.is_published ? 'green' : 'amber') :
+          actionBtn(data.bookmarks.some(b => b.material_id === m.id) ? 'حذف نشان' : 'نشان‌کردن','bookmark',m.id,'')) +
         '</div>');
     }).join('') + '</div>';
   }
@@ -771,6 +776,16 @@
       if (button) { button.disabled = false; button.textContent = 'تلاش دوباره'; }
     } finally {
       busy = false;
+    }
+  }
+
+  function onChange(event) {
+    const el = event.target;
+    const kind = el && el.dataset ? el.dataset.change : '';
+    if (!kind) return;
+    if (kind === 'class' || kind === 'session-class' || kind === 'message-class') {
+      selectedClassId = el.value;
+      render();
     }
   }
 
