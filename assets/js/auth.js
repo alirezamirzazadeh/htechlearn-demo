@@ -331,11 +331,65 @@
         <span class="auth-eyebrow">مدیریت عضویت‌ها</span><h2>درخواست‌های ثبت‌نام دانشجویان</h2>
         <p class="auth-muted">حساب‌های جدید پس از تأیید ایمیل در این فهرست نمایش داده می‌شوند. تأیید این بخش، وضعیت عضویت را در پایگاه داده تغییر می‌دهد.</p>
         <div id="pending-list">${message('در حال دریافت درخواست‌ها…')}</div>
-        <div class="auth-actions" style="margin-top:20px"><button class="auth-btn" style="width:auto" id="open-teacher">ورود به پنل استاد</button><button class="auth-btn" style="width:auto;background:#64748b" id="admin-signout">خروج</button></div>
+        <div class="auth-actions" style="margin-top:20px">
+          <button class="auth-btn" style="width:auto;background:#216b67" id="run-system-check">بررسی آمادگی سامانه</button>
+          <button class="auth-btn" style="width:auto" id="open-teacher">ورود به پنل استاد</button>
+          <button class="auth-btn" style="width:auto;background:#64748b" id="admin-signout">خروج</button>
+        </div>
+        <div id="system-check-result" style="margin-top:16px"></div>
       </section>`);
     document.getElementById('open-teacher').onclick = () => launchApp({...currentProfile,role:'teacher'});
     document.getElementById('admin-signout').onclick = signOut;
+    document.getElementById('run-system-check').onclick = runSystemCheck;
     await refreshPending();
+  }
+
+  async function runSystemCheck() {
+    const host = document.getElementById('system-check-result');
+    const button = document.getElementById('run-system-check');
+    if (!host) return;
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'در حال بررسی…';
+    }
+    host.innerHTML = message('در حال بررسی ساختار پایگاه داده و دسترسی‌ها…');
+    try {
+      const { data, error } = await client.rpc('htech_lms_registration_health');
+      if (error) throw error;
+      const checks = [
+        ['جدول پروفایل‌ها', data.profiles_table],
+        ['ستون‌های موردنیاز پروفایل', data.profile_columns],
+        ['Trigger ثبت‌نام کاربران', data.signup_trigger],
+        ['تابع ساخت پروفایل', data.signup_function],
+        ['یکتایی کد دانشجویی', data.student_code_unique_index],
+        ['امنیت RLS پروفایل‌ها', data.profiles_rls],
+        ['جداول آموزشی', Array.isArray(data.missing_lms_tables) && data.missing_lms_tables.length === 0],
+        ['سیاست‌های RLS جداول آموزشی', Array.isArray(data.missing_lms_rls) && data.missing_lms_rls.length === 0],
+        ['فضای ذخیره‌سازی خصوصی فایل‌ها', data.private_storage_bucket]
+      ];
+      const passed = checks.every(item => item[1] === true);
+      host.innerHTML =
+        '<div class="auth-msg ' + (passed ? 'auth-success' : 'auth-error') + '">' +
+          (passed ? 'ساختار پایگاه داده برای ثبت‌نام و پنل آموزشی آماده است.' :
+            'سامانه هنوز آماده پذیرش دانشجو نیست. موارد ناموفق را اصلاح کنید.') +
+        '</div><ul style="line-height:2.2;padding-right:22px;margin:8px 0">' +
+        checks.map(item => '<li>' + (item[1] ? '✓ ' : '✕ ') + esc(item[0]) + '</li>').join('') +
+        '</ul>' +
+        (data.missing_lms_tables?.length ? '<p>جداول موجود نیست: ' + esc(data.missing_lms_tables.join('، ')) + '</p>' : '') +
+        (data.missing_lms_rls?.length ? '<p>RLS فعال نیست: ' + esc(data.missing_lms_rls.join('، ')) + '</p>' : '') +
+        '<p class="auth-muted">این آزمون ساختار پایگاه داده را بررسی می‌کند؛ دریافت واقعی ایمیل تأیید باید جداگانه با یک ایمیل آزمایشی تست شود.</p>';
+    } catch (error) {
+      host.innerHTML = message(
+        'آزمون آمادگی اجرا نشد. migration سوم باید در Supabase اجرا شده باشد. جزئیات: ' + friendlyAuthError(error),
+        'auth-error'
+      );
+    } finally {
+      const current = document.getElementById('run-system-check');
+      if (current) {
+        current.disabled = false;
+        current.textContent = 'بررسی مجدد آمادگی سامانه';
+      }
+    }
   }
 
   async function refreshPending() {
