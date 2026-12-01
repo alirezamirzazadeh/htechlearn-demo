@@ -124,7 +124,6 @@ create table if not exists public.materials (
   storage_path text,
   is_published boolean not null default false,
   created_by uuid references public.profiles(id) on delete set null,
-  created_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
 
