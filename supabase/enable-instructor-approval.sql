@@ -1,6 +1,6 @@
 -- HTech Learn: profile metadata, instructor approval and RLS
 -- Run this in Supabase SQL Editor for project pgajxfhnlszhqbejpokt.
--- Before running the final UPDATE, replace INSTRUCTOR_EMAIL_HERE with the
+-- Before running the final UPDATE, replace amirzazadeh684@gmail.com with the
 -- instructor's exact Supabase Auth email. Do not commit real credentials here.
 
 create or replace function public.htech_is_admin()
@@ -75,10 +75,10 @@ set role = 'admin',
     reviewed_at = now()
 from auth.users u
 where p.id = u.id
-  and lower(u.email) = lower('INSTRUCTOR_EMAIL_HERE');
+  and lower(u.email) = lower('amirzazadeh684@gmail.com');
 
 -- Verify the bootstrap result. Expect exactly one row with role=admin and approved.
 select u.email, p.full_name, p.role, p.approval_status
 from public.profiles p
 join auth.users u on u.id = p.id
-where lower(u.email) = lower('INSTRUCTOR_EMAIL_HERE');
+where lower(u.email) = lower('amirzazadeh684@gmail.com');
