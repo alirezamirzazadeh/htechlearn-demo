@@ -235,9 +235,12 @@ language sql stable security definer
 set search_path = public
 as $$
   select public.htech_lms_is_admin()
-    or exists (
-      select 1 from public.classes c
-      where c.id = p_class_id and c.teacher_id = auth.uid()
+    or (
+      public.htech_lms_is_staff()
+      and exists (
+        select 1 from public.classes c
+        where c.id = p_class_id and c.teacher_id = auth.uid()
+      )
     );
 $$;
 
@@ -247,9 +250,12 @@ language sql stable security definer
 set search_path = public
 as $$
   select exists (
-    select 1 from public.class_enrollments e
-    where e.class_id = p_class_id
-      and e.student_id = auth.uid()
+    select 1 from public.profiles p
+    join public.class_enrollments e on e.student_id = p.id
+    where p.id = auth.uid()
+      and p.role = 'student'
+      and p.approval_status = 'approved'
+      and e.class_id = p_class_id
       and e.status = 'active'
   );
 $$;
@@ -286,7 +292,7 @@ as $
     select 1 from public.classes c
     where c.id = p_class_id
       and (
-        (c.teacher_id = auth.uid()
+        (public.htech_lms_can_manage_class(c.id)
           and exists (
             select 1 from public.class_enrollments e
             where e.class_id = c.id and e.student_id = p_recipient_id and e.status = 'active'
