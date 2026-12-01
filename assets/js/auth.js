@@ -157,14 +157,21 @@
   }
 
   function launchApp(profile) {
-    // The existing learning dashboards are still prototype/localStorage screens.
-    // Authentication and approval are real; course records are not yet synced to Supabase.
+    // Do not expose demo student records as if they belonged to a real authenticated user.
+    // Student learning data will be connected to Supabase in a separate implementation step.
     if (profile.role === 'student') {
-      if (typeof window.enterStudent === 'function') window.enterStudent('s1');
-      else if (typeof window.enter === 'function') window.enter('student');
-    } else if (typeof window.enter === 'function') {
-      window.enter('teacher');
+      frame(`
+        <section class="auth-card">
+          <span class="auth-eyebrow">حساب تأییدشده</span>
+          <h2>خوش آمدید، ${esc(profile.full_name || 'دانشجو')}</h2>
+          ${message('ورود و تأیید حساب شما با موفقیت انجام شد. اتصال کلاس‌ها، منابع، تکالیف و اطلاعات اختصاصی دانشجو به پایگاه داده در مرحله بعدی توسعه انجام می‌شود.','auth-success')}
+          <p class="auth-muted">کد دانشجویی: ${esc(profile.student_code || 'ثبت نشده')}<br>وضعیت حساب: تأییدشده</p>
+          <button class="auth-btn" id="student-signout">خروج از حساب</button>
+        </section>`);
+      document.getElementById('student-signout').onclick = signOut;
+      return;
     }
+    if (typeof window.enter === 'function') window.enter('teacher');
     addLogout();
     addPrototypeNotice();
   }
