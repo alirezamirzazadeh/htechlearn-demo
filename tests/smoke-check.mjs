@@ -9,6 +9,7 @@ const lms = read('assets/js/lms.js');
 const css = read('assets/css/lms.css');
 const sql = read('supabase/migrations/20261201_000001_htech_lms_core.sql');
 const authSql = read('supabase/migrations/20261130_000001_student_approval.sql');
+const registrationSql = read('supabase/migrations/20261202_000001_registration_hardening.sql');
 
 assert.match(html, /assets\/css\/lms\.css/);
 assert.match(html, /assets\/js\/lms\.js/);
@@ -35,6 +36,14 @@ assert.match(css, /--lms-gold/);
 assert.match(authSql, /create table if not exists public\.profiles/);
 assert.match(authSql, /create or replace function public\.handle_new_user/);
 assert.match(authSql, /profiles_admin_update/);
+assert.match(auth, /normalizeDigits/);
+assert.match(auth, /normalizeIranPhone/);
+assert.match(auth, /client\.auth\.resend/);
+assert.match(auth, /friendlyAuthError/);
+assert.match(auth, /resend-confirmation/);
+assert.match(registrationSql, /STUDENT_CODE_ALREADY_EXISTS/);
+assert.match(registrationSql, /INVALID_IRANIAN_MOBILE/);
+assert.match(registrationSql, /translate\(/);
 assert.match(sql, /create table if not exists public\.class_enrollments/);
 assert.match(sql, /create table if not exists public\.materials/);
 assert.match(sql, /create table if not exists public\.assignment_submissions/);
@@ -67,6 +76,7 @@ assert.equal(insideDollarBody, false, 'SQL dollar-quoted function body is not cl
 
 for (const p of [
   'supabase/migrations/20261130_000001_student_approval.sql',
+  'supabase/migrations/20261202_000001_registration_hardening.sql',
   'assets/img/favicon.svg',
   'assets/files/accounting-principles-chapter-01.pdf',
   'assets/files/financial-literacy-charter.pdf',
