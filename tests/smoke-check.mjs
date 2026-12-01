@@ -8,6 +8,7 @@ const auth = read('assets/js/auth.js');
 const lms = read('assets/js/lms.js');
 const css = read('assets/css/lms.css');
 const sql = read('supabase/migrations/20261201_000001_htech_lms_core.sql');
+const authSql = read('supabase/migrations/20261130_000001_student_approval.sql');
 
 assert.match(html, /assets\/css\/lms\.css/);
 assert.match(html, /assets\/js\/lms\.js/);
@@ -31,6 +32,9 @@ assert.match(lms, /htech-course-files/);
 assert.match(css, /Vazirmatn/);
 assert.match(css, /--lms-gold/);
 
+assert.match(authSql, /create table if not exists public\.profiles/);
+assert.match(authSql, /create or replace function public\.handle_new_user/);
+assert.match(authSql, /profiles_admin_update/);
 assert.match(sql, /create table if not exists public\.class_enrollments/);
 assert.match(sql, /create table if not exists public\.materials/);
 assert.match(sql, /create table if not exists public\.assignment_submissions/);
@@ -47,13 +51,22 @@ assert.match(sql, /htech_lms_validate_enrollment/);
 assert.match(sql, /ظرفیت این کلاس تکمیل شده است/);
 assert.match(sql, /closes_at is null or opens_at is null or closes_at > opens_at/);
 const sqlLines = sql.split('\n');
-assert.ok(!sqlLines.includes('as $'), 'SQL function bodies must use a valid dollar-quote delimiter.');
-assert.ok(!sqlLines.includes('$;'), 'SQL function bodies must close with a valid dollar-quote delimiter.');
-assert.equal(sqlLines.filter(line => line === 'as $$').length,
-  sqlLines.filter(line => line === '$$;').length,
-  'SQL dollar-quoted function bodies must be balanced.');
+let insideDollarBody = false;
+for (const line of sqlLines) {
+  if (line === 'as $$') {
+    assert.equal(insideDollarBody, false, 'Unexpected nested SQL dollar body.');
+    insideDollarBody = true;
+  } else if (line === '$$;') {
+    assert.equal(insideDollarBody, true, 'Unexpected SQL dollar-body terminator.');
+    insideDollarBody = false;
+  } else {
+    assert.ok(line !== 'as $' && line !== '$;', 'Malformed SQL dollar-quote delimiter.');
+  }
+}
+assert.equal(insideDollarBody, false, 'SQL dollar-quoted function body is not closed.');
 
 for (const p of [
+  'supabase/migrations/20261130_000001_student_approval.sql',
   'assets/img/favicon.svg',
   'assets/files/accounting-principles-chapter-01.pdf',
   'assets/files/financial-literacy-charter.pdf',
