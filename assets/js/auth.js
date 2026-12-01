@@ -38,6 +38,7 @@
   let client = null;
   let currentProfile = null;
   let mode = 'login';
+  let passwordSetup = false;
 
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
@@ -79,11 +80,14 @@
           <label for="password">رمز عبور</label><input id="password" name="password" type="password" required minlength="8" autocomplete="${signup?'new-password':'current-password'}">
           <button class="auth-btn" id="auth-submit" type="submit">${signup?'ثبت‌نام و ارسال ایمیل تأیید':'ورود'}</button>
         </form>
+        ${!signup ? '<button type="button" id="forgot-password" class="register-link">فراموشی یا تعیین رمز عبور</button>' : ''}
         <p class="auth-note">اطلاعات حساب در سرویس احراز هویت Supabase نگهداری می‌شود. رمز عبور هرگز در کد سایت ذخیره نمی‌شود.</p>
       </section>`);
     document.getElementById('tab-login').onclick = () => { mode='login'; authForm(); };
     document.getElementById('tab-signup').onclick = () => { mode='signup'; authForm(); };
     document.getElementById('auth-form').onsubmit = submitAuth;
+    const forgot = document.getElementById('forgot-password');
+    if (forgot) forgot.onclick = () => recoveryRequest(document.getElementById('email').value);
   }
 
   async function submitAuth(event) {
@@ -128,6 +132,56 @@
         button.textContent = mode === 'signup' ? 'ثبت‌نام و ارسال ایمیل تأیید' : 'ورود';
       }
     }
+  }
+
+
+  function recoveryRequest(email = '') {
+    frame('<section class="auth-card"><h2>تعیین یا بازیابی رمز عبور</h2><p class="auth-muted">ایمیل حساب خود را وارد کنید تا لینک امن تعیین رمز ارسال شود.</p><div id="recovery-feedback" role="status"></div><form id="recovery-form" class="auth-form"><label for="recovery-email">ایمیل</label><input id="recovery-email" type="email" required autocomplete="email"><button class="auth-btn" type="submit">ارسال لینک تعیین رمز عبور</button></form><button type="button" id="recovery-back" class="register-link">بازگشت به ورود</button></section>');
+    document.getElementById('recovery-email').value = email;
+    document.getElementById('recovery-back').onclick = () => { mode='login'; authForm(); };
+    document.getElementById('recovery-form').onsubmit = async event => {
+      event.preventDefault();
+      const button = event.currentTarget.querySelector('button');
+      const feedback = document.getElementById('recovery-feedback');
+      button.disabled = true;
+      try {
+        const { error } = await client.auth.resetPasswordForEmail(document.getElementById('recovery-email').value.trim(), {redirectTo:SITE_URL});
+        if (error) throw error;
+        feedback.innerHTML = message('اگر حساب واجد شرایط باشد، لینک تعیین رمز به ایمیل شما ارسال خواهد شد. صندوق ورودی و پوشه هرزنامه را بررسی کنید.','auth-success');
+      } catch (error) {
+        feedback.innerHTML = message(error.message || 'ارسال لینک ناموفق بود.','auth-error');
+      } finally { button.disabled = false; }
+    };
+  }
+
+  function showPasswordSetup() {
+    passwordSetup = true;
+    currentProfile = null;
+    frame('<section class="auth-card"><h2>تعیین رمز عبور جدید</h2><p class="auth-muted">رمز جدید حساب خود را وارد کنید. حداقل ۸ کاراکتر؛ مطابق سیاست امنیتی سامانه.</p><div id="setup-feedback" role="status"></div><form class="auth-form" id="setup-form"><label for="new-password">رمز عبور جدید</label><input id="new-password" type="password" required minlength="8" autocomplete="new-password"><label for="confirm-password">تکرار رمز عبور</label><input id="confirm-password" type="password" required minlength="8" autocomplete="new-password"><button class="auth-btn" type="submit">ذخیره رمز عبور</button></form><button class="register-link" type="button" id="setup-cancel">انصراف و خروج</button></section>');
+    document.getElementById('setup-cancel').onclick = signOut;
+    document.getElementById('setup-form').onsubmit = async event => {
+      event.preventDefault();
+      const feedback = document.getElementById('setup-feedback');
+      const button = event.currentTarget.querySelector('button');
+      const password = document.getElementById('new-password').value;
+      if (password !== document.getElementById('confirm-password').value) {
+        feedback.innerHTML = message('رمز عبور و تکرار آن یکسان نیستند.','auth-error');
+        return;
+      }
+      button.disabled = true;
+      try {
+        const { error } = await client.auth.updateUser({password});
+        if (error) throw error;
+        const {error:logoutError} = await client.auth.signOut({scope:'global'});
+        if (logoutError) throw logoutError;
+        passwordSetup = false;
+        mode = 'login';
+        authForm();
+        document.getElementById('auth-feedback').innerHTML = message('رمز عبور تنظیم شد. اکنون با ایمیل و رمز جدید وارد شوید.','auth-success');
+      } catch (error) {
+        feedback.innerHTML = message(error.message || 'ذخیره رمز انجام نشد.','auth-error');
+      } finally { button.disabled = false; }
+    };
   }
 
   async function loadProfile(user) {
@@ -234,7 +288,9 @@
   async function signOut() {
     await client.auth.signOut();
     currentProfile = null;
+    passwordSetup = false;
     document.querySelector('.auth-logout')?.remove();
+    document.getElementById('prototype-data-notice')?.remove();
     mode = 'login';
     authForm();
   }
@@ -253,31 +309,45 @@
       frame(`<section class="auth-card"><h2>کتابخانه احراز هویت بارگذاری نشد</h2>${message('اتصال CDN ناموفق است. اتصال اینترنت یا دسترسی به jsDelivr را بررسی کنید.','auth-error')}</section>`);
       return;
     }
+    const callback = new URLSearchParams(location.hash.slice(1));
+    const incomingType = callback.get('type');
+    const callbackError = callback.get('error') || new URLSearchParams(location.search).get('error');
+    const wantsPassword = incomingType === 'recovery' || incomingType === 'invite';
     client = window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
       auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
     });
-    const { data, error } = await client.auth.getSession();
-    if (error) {
-      authForm();
-      return;
-    }
-    if (data.session?.user) {
-      await loadProfile(data.session.user);
-    } else {
-      mode = 'login';
-      authForm();
-    }
-    client.auth.onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_IN' && session?.user && !currentProfile) {
-        await loadProfile(session.user);
+    client.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY' && session?.user) {
+        passwordSetup = true;
+        setTimeout(() => { if (passwordSetup && !document.getElementById('setup-form')) showPasswordSetup(); }, 0);
       }
       if (event === 'SIGNED_OUT') {
         currentProfile = null;
+        passwordSetup = false;
         document.querySelector('.auth-logout')?.remove();
+        document.getElementById('prototype-data-notice')?.remove();
         mode = 'login';
         authForm();
       }
     });
+    const { data, error } = await client.auth.getSession();
+    if (error || callbackError || (wantsPassword && !data.session?.user)) {
+      history.replaceState(null,'',location.pathname);
+      recoveryRequest();
+      document.getElementById('recovery-feedback').innerHTML = message('لینک ورود یا بازیابی معتبر نیست یا منقضی شده است. لینک جدید درخواست کنید.','auth-error');
+      return;
+    }
+    if (data.session?.user) {
+      if (wantsPassword || passwordSetup) {
+        history.replaceState(null,'',location.pathname);
+        showPasswordSetup();
+      } else {
+        await loadProfile(data.session.user);
+      }
+    } else {
+      mode = 'login';
+      authForm();
+    }
   }
 
   init();
