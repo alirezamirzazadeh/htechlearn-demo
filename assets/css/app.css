@@ -82,3 +82,22 @@ body.dark .filetype{background:#253a55;color:#d7e3f3}
 a.file-link{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border-radius:9px;padding:9px 15px;background:#eaf0fa;color:var(--navy);font-size:12px;font-weight:bold}
 a.file-link.primary{background:var(--blue);color:white}
 a.file-link:focus-visible{outline:3px solid #55b5db;outline-offset:2px}
+
+/* Brand refresh - Dr. Alireza Mirzazadeh */
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap');
+:root{--navy:#17263d;--blue:#b7832f;--accent:#159b91;--bg:#f5f6f8;--ink:#202b3a;--muted:#758092;--line:#e7e9ee;--shadow:0 8px 28px rgba(23,38,61,.07)}
+body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,Arial,sans-serif}
+body{font-size:14px;line-height:1.9}
+button.primary{background:linear-gradient(135deg,#b7832f,#d6ad60);color:#17263d}
+.brand-icon{background:linear-gradient(145deg,#d6ad60,#9c671e);color:#17263d;box-shadow:0 5px 18px #9c671e30}
+.brand-name{font-family:'Vazirmatn',Tahoma,sans-serif;direction:rtl;letter-spacing:0;font-size:16px}
+.sidebar{background:linear-gradient(180deg,#17263d,#213852)}
+.nav button.active{box-shadow:inset -3px 0 #d6ad60}
+.hero{background:linear-gradient(120deg,#17263d,#31516b)}
+.course{border-top-color:#b7832f}
+.progress i,.progress-large i{background:linear-gradient(90deg,#159b91,#d6ad60)}
+.login-side{background:radial-gradient(circle at 15% 20%,#3a536b 0,#17263d 48%,#111d30 100%)}
+.login-box .eyebrow,.eyebrow{color:#a9782d}
+.register-link{color:#8b6428;border-color:#d9c49e;background:#fffaf0}
+.pending-panel{border-right:4px solid #d6ad60;background:#fff8e9;padding:16px;border-radius:12px;margin-top:14px}
+@media(max-width:720px){.login-side{text-align:right}}
