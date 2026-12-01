@@ -45,3 +45,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d htechlearn_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261201_000001_htech_lms_core.sql
+      - name: Apply registration hardening migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d htechlearn_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261202_000001_registration_hardening.sql
