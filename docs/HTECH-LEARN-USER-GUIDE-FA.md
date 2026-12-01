@@ -64,7 +64,7 @@ https://raw.githubusercontent.com/alirezamirzazadeh/htechlearn-demo/main/supabas
 7. در Storage وجود Bucket خصوصی htech-course-files را بررسی کنید.
 8. در Supabase → Authentication → URL Configuration، مقدار Site URL و Redirect URL را روی آدرس دقیق GitHub Pages تنظیم کنید.
 9. تأیید ایمیل و SMTP/Email provider را با یک حساب آزمایشی بررسی کنید.
-10. حساب استاد را در Supabase Auth ثبت‌نام کنید؛ سپس بخش Bootstrap انتهای migration اول را با ایمیل دقیق استاد اجرا کنید. دقیقاً یک ردیف باید به role=admin و approval_status=approved تغییر کند.
+10. استاد ابتدا از فرم ثبت‌نام خود سامانه با اطلاعات واقعی خودش یک حساب بسازد و لینک تأیید ایمیل را باز کند؛ سپس بخش Bootstrap انتهای migration اول را با ایمیل دقیق استاد اجرا کنید. دقیقاً یک ردیف باید به role=admin و approval_status=approved تغییر کند.
 11. وارد سامانه شوید و از پنل مدیریت روی «بررسی آمادگی سامانه» بزنید. تمام موارد پایگاه داده باید موفق باشند.
 12. یک ثبت‌نام آزمایشی با ایمیل تحت کنترل خودتان انجام دهید، لینک تأیید را باز کنید، عضویت را تأیید کنید و ورود دانشجو را آزمایش کنید.
 
