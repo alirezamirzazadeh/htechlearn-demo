@@ -73,6 +73,15 @@
     if (raw.includes('STUDENT_CODE_ALREADY_EXISTS') || error?.code === '23505' || lower.includes('database error saving new user')) {
       return 'ثبت‌نام در پایگاه داده تکمیل نشد. ممکن است کد دانشجویی قبلاً ثبت شده باشد. کد را بررسی کنید؛ اگر مشکل ادامه داشت، با مدیر سامانه تماس بگیرید و با ایمیل دیگری ثبت‌نام نکنید.';
     }
+    if (lower.includes('signup is disabled') || lower.includes('signups not allowed') || lower.includes('signups are disabled')) {
+      return 'ثبت‌نام عمومی در سرویس احراز هویت غیرفعال است. مدیر باید امکان ثبت‌نام کاربران جدید را در تنظیمات Auth فعال کند.';
+    }
+    if (lower.includes('invalid email') || lower.includes('unable to validate email')) {
+      return 'فرمت آدرس ایمیل معتبر نیست. ایمیل را بررسی کنید.';
+    }
+    if (lower.includes('weak password') || lower.includes('password is too weak')) {
+      return 'رمز عبور انتخاب‌شده با سیاست امنیتی سامانه سازگار نیست. رمز قوی‌تری انتخاب کنید.';
+    }
     if (lower.includes('email not confirmed')) {
       return 'ایمیل حساب هنوز تأیید نشده است. لینک ارسال‌شده به ایمیل را باز کنید یا درخواست ارسال مجدد بدهید.';
     }
@@ -402,7 +411,7 @@
       .select('id,full_name,phone,student_code,role,approval_status,created_at')
       .eq('approval_status','pending').order('created_at',{ascending:true});
     if (error) {
-      host.innerHTML = message('دریافت فهرست ناموفق بود: ' + error.message,'auth-error');
+      host.innerHTML = message('دریافت فهرست ناموفق بود: ' + friendlyAuthError(error),'auth-error');
       return;
     }
     if (!data?.length) {
@@ -421,7 +430,7 @@
       .eq('id',id);
     if (error) {
       const host = document.getElementById('pending-list');
-      if (host) host.insertAdjacentHTML('afterbegin',message('ثبت تصمیم انجام نشد: '+error.message,'auth-error'));
+      if (host) host.insertAdjacentHTML('afterbegin',message('ثبت تصمیم انجام نشد: '+friendlyAuthError(error),'auth-error'));
       return;
     }
     await refreshPending();
