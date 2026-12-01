@@ -1,12 +1,13 @@
 # سناریوی آموزش عملی HTech Learn
 
-**نسخه:** ۱٫۱ — ۲ دسامبر ۲۰۲۶  
+**نسخه:** ۱٫۲ — ۲ دسامبر ۲۰۲۶  
 **مدت پیشنهادی:** حدود ۶۰ دقیقه  
 **هدف:** آموزش واقعی جریان کار مدرس و دانشجو با حساب‌های آزمایشی؛ نه نمایش داده‌های ساختگی.
 
 ## پیش‌نیاز جلسه
 
-- migration پایه supabase/migrations/20261130_000001_student_approval.sql (در صورت نبود profiles/trigger) و سپس migration آموزشی supabase/migrations/20261201_000001_htech_lms_core.sql با موفقیت اجرا شده باشند.
+- migration پایه (در صورت نبود profiles/trigger)، migration آموزشی و migration ثبت‌نام supabase/migrations/20261202_000001_registration_hardening.sql به ترتیب اجرا شده باشند.
+- آزمون «بررسی آمادگی سامانه» در پنل مدیر همه موارد را موفق نشان دهد.
 - Bucket خصوصی htech-course-files ایجاد شده باشد.
 - در Supabase Auth، Site URL و Redirect URL روی آدرس GitHub Pages تنظیم و ارسال ایمیل تأیید با حساب آزمایشی بررسی شده باشد.
 - حساب استاد در Supabase Auth ثبت‌نام شده و سپس با نقش admin و وضعیت approved آماده شده باشد؛ در نسخه فعلی همین حساب مدیر از طریق «ورود به پنل استاد» کار می‌کند.
