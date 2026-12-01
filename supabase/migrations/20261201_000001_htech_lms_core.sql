@@ -125,13 +125,15 @@ create table if not exists public.materials (
   is_published boolean not null default false,
   created_by uuid references public.profiles(id) on delete set null,
   created_at timestamptz not null default now(),
-  check (
-    (material_type = 'text' and content is not null)
-    or (material_type = 'link' and external_url is not null)
-    or (material_type = 'video' and external_url is not null)
-    or (material_type = 'file' and storage_path is not null)
-    or (material_type in ('text','link','video','file'))
-  )
+  created_at timestamptz not null default now()
+);
+
+alter table public.materials drop constraint if exists materials_check;
+alter table public.materials drop constraint if exists materials_content_check;
+alter table public.materials add constraint materials_content_check check (
+  (material_type = 'text' and nullif(trim(content), '') is not null)
+  or (material_type in ('link','video') and nullif(trim(external_url), '') is not null)
+  or (material_type = 'file' and nullif(trim(storage_path), '') is not null)
 );
 
 create table if not exists public.assignments (
