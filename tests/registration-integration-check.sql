@@ -18,6 +18,9 @@ begin
   from public.profiles
   where id = '10000000-0000-4000-8000-000000000002';
 
+  if v_student.id is null then
+    raise exception 'Signup trigger did not create a student profile.';
+  end if;
   if v_student.student_code <> '123456' then
     raise exception 'Persian student code was not normalised: %', v_student.student_code;
   end if;
