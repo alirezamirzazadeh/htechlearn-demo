@@ -1,0 +1,864 @@
+/* HTech Learn | authenticated LMS client
+ * All learning records are read from Supabase. No demo/localStorage data is used here.
+ */
+(() => {
+  'use strict';
+
+  const BUCKET = 'htech-course-files';
+  const root = document.getElementById('app');
+  let client = null;
+  let profile = null;
+  let page = 'dashboard';
+  let selectedClassId = '';
+  let selectedStudentId = '';
+  let busy = false;
+  let data = {
+    email: '', classes: [], courses: [], universities: [], terms: [],
+    enrollments: [], profiles: [], sessions: [], materials: [],
+    assignments: [], submissions: [], exams: [], attempts: [],
+    messages: [], notes: [], bookmarks: [], reminders: []
+  };
+
+  const $ = (s, el) => (el || root).querySelector(s);
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+  const fa = v => Number(v || 0).toLocaleString('fa-IR');
+  const date = v => v ? new Date(v).toLocaleDateString('fa-IR') : '—';
+  const dateTime = v => v ? new Date(v).toLocaleString('fa-IR') : '—';
+  const isStudent = () => profile && profile.role === 'student';
+  const isStaff = () => profile && ['teacher','admin'].includes(profile.role);
+  const byId = (list, id) => (list || []).find(x => x.id === id);
+  const toast = msg => {
+    const node = document.getElementById('toast');
+    if (!node) return;
+    node.textContent = msg;
+    node.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => { node.hidden = true; }, 3500);
+  };
+  const run = async q => {
+    const r = await q;
+    if (r.error) throw r.error;
+    return r.data || [];
+  };
+  const statusTag = (label, type) => '<span class="lms-tag ' + (type || '') + '">' + esc(label) + '</span>';
+  const actionBtn = (label, action, id, cls) =>
+    '<button type="button" class="' + (cls || '') + '" data-action="' + esc(action) + '"' +
+    (id ? ' data-id="' + esc(id) + '"' : '') + '>' + label + '</button>';
+  const field = (label, name, type, extra) =>
+    '<label>' + label + '<input name="' + name + '" type="' + (type || 'text') + '" ' + (extra || '') + '></label>';
+  const textarea = (label, name, extra) =>
+    '<label>' + label + '<textarea name="' + name + '" ' + (extra || '') + '></textarea></label>';
+  const select = (label, name, options, extra) =>
+    '<label>' + label + '<select name="' + name + '" ' + (extra || '') + '>' +
+    options.map(o => '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>').join('') +
+    '</select></label>';
+  const empty = text => '<div class="lms-empty">' + esc(text) + '</div>';
+  const card = (title, subtitle, body, actions) =>
+    '<article class="lms-card"><div class="lms-card-head"><div><h3>' + esc(title) +
+    '</h3>' + (subtitle ? '<p>' + esc(subtitle) + '</p>' : '') +
+    '</div>' + (actions || '') + '</div>' + (body || '') + '</article>';
+  const formStart = (name, cls) =>
+    '<form class="lms-form ' + (cls || '') + '" data-form="' + name + '">';
+  const formEnd = label => '<button class="lms-btn primary" type="submit">' + label + '</button></form>';
+  const classTitle = c => {
+    const course = byId(data.courses, c.course_id);
+    const uni = byId(data.universities, c.university_id);
+    const term = byId(data.terms, c.term_id);
+    return (course ? course.title : 'درس') + ' · کلاس ' + (c.section || '۱');
+  };
+  const classOptions = () => data.classes.map(c => ({value:c.id,label:classTitle(c)}));
+  const sessionOptions = classId => data.sessions
+    .filter(s => !classId || s.class_id === classId)
+    .map(s => ({value:s.id,label:'جلسه ' + fa(s.session_number) + ' ـ ' + s.title}));
+  const studentName = id => {
+    const p = byId(data.profiles, id);
+    return p ? (p.full_name || p.student_code || 'دانشجو') : 'دانشجو';
+  };
+  const nav = isStaff() ? [
+    ['dashboard','▦','داشبورد'],['classes','▣','کلاس‌ها'],['students','♙','دانشجویان'],
+    ['sessions','◷','جلسات'],['materials','▤','منابع آموزشی'],['assignments','✓','تکالیف'],
+    ['submissions','⇧','ارسال‌ها و نمره‌دهی'],['exams','▧','آزمون‌ها'],
+    ['messages','✉','پیام‌ها'],['reports','▥','گزارش عملکرد']
+  ] : [
+    ['dashboard','▦','داشبورد'],['classes','▣','کلاس‌های من'],['materials','▤','منابع آموزشی'],
+    ['assignments','✓','تکالیف من'],['exams','▧','آزمون‌های من'],['messages','✉','پیام به استاد'],
+    ['notes','▤','یادداشت‌ها'],['bookmarks','☆','نشان‌شده‌ها'],['stats','▥','پیشرفت من'],
+    ['assistant','✦','دستیار یادگیری'],['profile','♙','پروفایل من']
+  ];
+
+  async function loadData() {
+    const jobs = [
+      client.from('classes').select('*').order('created_at',{ascending:false}),
+      client.from('courses').select('*').order('title'),
+      client.from('universities').select('*').order('name'),
+      client.from('terms').select('*').order('created_at',{ascending:false}),
+      client.from('class_enrollments').select('*').order('enrolled_at',{ascending:false}),
+      client.from('sessions').select('*').order('session_number'),
+      client.from('materials').select('*').order('created_at',{ascending:false}),
+      client.from('assignments').select('*').order('created_at',{ascending:false}),
+      client.from('assignment_submissions').select('*').order('submitted_at',{ascending:false}),
+      client.from('exams').select('*').order('created_at',{ascending:false}),
+      client.from('exam_attempts').select('*').order('submitted_at',{ascending:false}),
+      client.from('messages').select('*').order('created_at'),
+      client.from('student_notes').select('*').order('updated_at',{ascending:false}),
+      client.from('student_bookmarks').select('*').order('created_at',{ascending:false}),
+      client.from('student_reminders').select('*').order('due_at')
+    ];
+    const results = await Promise.all(jobs.map(run));
+    [
+      data.classes,data.courses,data.universities,data.terms,data.enrollments,
+      data.sessions,data.materials,data.assignments,data.submissions,data.exams,
+      data.attempts,data.messages,data.notes,data.bookmarks,data.reminders
+    ] = results;
+
+    if (isStaff()) {
+      data.profiles = await run(
+        client.from('profiles')
+          .select('id,full_name,phone,student_code,role,approval_status')
+          .eq('role','student').order('full_name')
+      );
+    } else {
+      data.profiles = [];
+      const enrolledIds = data.enrollments
+        .filter(e => e.student_id === profile.id && e.status === 'active')
+        .map(e => e.class_id);
+      data.classes = data.classes.filter(c => enrolledIds.includes(c.id));
+    }
+    const auth = await client.auth.getUser();
+    data.email = auth.data && auth.data.user ? auth.data.user.email : '';
+  }
+
+  function shell() {
+    const title = isStaff() ? 'پنل استاد' : 'پنل دانشجو';
+    root.innerHTML =
+      '<div class="lms-shell" dir="rtl">' +
+        '<aside class="lms-sidebar" id="lms-sidebar">' +
+          '<div class="lms-brand"><span class="lms-brand-mark">م</span><div><b>HTech Learn</b><small>سامانه آموزشی دکتر علیرضا میرزازاده</small></div></div>' +
+          '<div class="lms-role">' + title + '</div><nav class="lms-nav">' +
+          nav.map(n => '<button type="button" data-action="navigate" data-id="' + n[0] + '" class="' +
+            (page === n[0] ? 'active' : '') + '"><span>' + n[1] + '</span>' + n[2] + '</button>').join('') +
+          '</nav><div class="lms-sidebar-foot"><small>طراحی و توسعه: H Tech</small>' +
+          actionBtn('خروج از حساب','logout','','') + '</div></aside>' +
+        '<main class="lms-main"><header class="lms-topbar">' +
+          '<button type="button" class="lms-menu-btn" data-action="menu">☰</button>' +
+          '<div><b>' + esc(profile.full_name || (isStaff() ? 'دکتر علیرضا میرزازاده' : 'دانشجو')) + '</b>' +
+          '<small>' + esc(data.email) + '</small></div>' +
+          '<div class="lms-top-actions">' + statusTag(isStaff() ? 'مدرس' : 'دانشجو','blue') +
+          actionBtn('به‌روزرسانی','refresh','','') + '</div></header>' +
+          '<section class="lms-content">' + pageBody() + '</section>' +
+          '<footer class="lms-footer">HTech Learn · اطلاعات آموزشی در پایگاه داده مرکزی ذخیره می‌شوند.</footer>' +
+        '</main></div>';
+    root.onclick = onClick;
+    root.onsubmit = onSubmit;
+  }
+
+  function stat(label, value, symbol) {
+    return '<div class="lms-stat"><span>' + symbol + '</span><small>' + label +
+      '</small><strong>' + esc(value) + '</strong></div>';
+  }
+  function heading(title, subtitle, extra) {
+    return '<div class="lms-heading"><div><span class="lms-eyebrow">HTECH LEARN</span><h1>' +
+      title + '</h1><p>' + subtitle + '</p></div>' + (extra || '') + '</div>';
+  }
+  function dashboard() {
+    if (isStaff()) {
+      const activeStudents = new Set(data.enrollments.filter(e => e.status === 'active').map(e => e.student_id)).size;
+      const pending = data.submissions.filter(s => s.status === 'submitted').length +
+        data.attempts.filter(s => s.score == null).length;
+      const held = data.sessions.filter(s => s.status === 'held').length;
+      return heading('داشبورد استاد','نمای کلی کلاس‌ها، جلسات و فعالیت‌های دانشجویان.') +
+        '<div class="lms-stats">' +
+          stat('کلاس‌های فعال',fa(data.classes.filter(c => c.status === 'active').length),'▣') +
+          stat('دانشجویان فعال',fa(activeStudents),'♙') +
+          stat('جلسات برگزارشده',fa(held),'◷') +
+          stat('پاسخ‌های در انتظار بررسی',fa(pending),'✓') +
+        '</div><div class="lms-grid two">' +
+          card('شروع سریع','کارهای اصلی مدرس',
+            '<div class="lms-action-list">' +
+              actionBtn('ایجاد کلاس جدید','navigate','classes','primary') +
+              actionBtn('ثبت جلسه جدید','navigate','sessions','') +
+              actionBtn('بارگذاری منبع آموزشی','navigate','materials','') +
+              actionBtn('تعریف تکلیف','navigate','assignments','') +
+            '</div>') +
+          card('نیازمند بررسی','ارسال‌های ثبت‌شده',
+            '<p class="lms-big-number">' + fa(pending) + '</p><p>پاسخ دانشجویان برای بررسی و نمره‌دهی.</p>' +
+            actionBtn('رفتن به صفحه بررسی','navigate','submissions','primary')) +
+        '</div><div class="lms-section">' + heading('کلاس‌های اخیر','برای مدیریت دانشجویان، جلسات و منابع وارد کلاس شوید.') +
+          classesCards(data.classes.slice(0,4),true) + '</div>';
+    }
+
+    const pendingAssignments = data.assignments.filter(a =>
+      !data.submissions.some(s => s.assignment_id === a.id && s.student_id === profile.id));
+    const graded = data.submissions.filter(s => s.student_id === profile.id && s.score != null);
+    const earned = graded.reduce((n,s) => n + Number(s.score || 0),0) +
+      data.attempts.filter(a => a.student_id === profile.id && a.score != null).reduce((n,a) => n + Number(a.score || 0),0);
+    const assessed = graded.reduce((n,s) => n + Number(byId(data.assignments,s.assignment_id)?.max_score || 0),0) +
+      data.attempts.filter(a => a.student_id === profile.id && a.score != null)
+        .reduce((n,a) => n + Number(byId(data.exams,a.exam_id)?.max_score || 0),0);
+    return heading('فضای یادگیری شما','کلاس‌ها، منابع و تکالیف در یک محیط منظم و قابل دسترس.') +
+      '<div class="lms-stats">' +
+        stat('کلاس‌های فعال',fa(data.classes.length),'▣') +
+        stat('منابع آزادشده',fa(data.materials.length),'▤') +
+        stat('تکالیف باقی‌مانده',fa(pendingAssignments.length),'✓') +
+        stat('امتیاز کسب‌شده',fa(earned),'★') +
+      '</div><div class="lms-grid two">' +
+        card('ادامه یادگیری','کلاس‌های شما',
+          classesCards(data.classes.slice(0,3),false)) +
+        card('وضعیت ارزیابی','فقط امتیازهای کسب‌شده نمایش داده می‌شوند.',
+          '<p class="lms-big-number">' + fa(earned) + '</p><p>از ' + fa(assessed) +
+          ' امتیازِ مواردی که بررسی و نمره‌دهی شده‌اند.</p><p class="lms-muted">برای تکلیف ارسال‌نشده یا پاسخ اشتباه، کسر امتیاز خودکار اعمال نمی‌شود.</p>') +
+      '</div><div class="lms-section">' + heading('تکالیف نیازمند اقدام','تکالیف منتشرشده‌ای که هنوز پاسخی برای آن‌ها ثبت نکرده‌اید.') +
+        assignmentCards(pendingAssignments.slice(0,4),false) + '</div>';
+  }
+
+  function classesCards(list, teacher) {
+    if (!list.length) return empty('هنوز کلاسی برای نمایش ثبت نشده است.');
+    return '<div class="lms-grid two">' + list.map(c => {
+      const course = byId(data.courses,c.course_id);
+      const uni = byId(data.universities,c.university_id);
+      const term = byId(data.terms,c.term_id);
+      const count = data.enrollments.filter(e => e.class_id === c.id && e.status === 'active').length;
+      return '<article class="lms-card lms-class-card"><div class="lms-card-head"><div>' +
+        statusTag(c.status === 'active' ? 'فعال' : c.status,'green') +
+        '<h3>' + esc(course ? course.title : 'درس') + '</h3>' +
+        '<p>' + esc(uni ? uni.name : '') + ' · ' + esc(term ? term.name : '') + '</p></div>' +
+        '<span class="lms-class-symbol">▣</span></div><div class="lms-meta">' +
+        '<span>کلاس ' + esc(c.section || '۱') + '</span>' +
+        (teacher ? '<span>' + fa(count) + ' دانشجو</span>' : '') +
+        '</div><div class="lms-card-actions">' +
+        actionBtn(teacher ? 'مدیریت کلاس' : 'ورود به کلاس','open-class',c.id,'primary') +
+        (teacher ? actionBtn('دانشجویان','class-students',c.id,'') : '') +
+        '</div></article>';
+    }).join('') + '</div>';
+  }
+
+  function classForm() {
+    return card('ایجاد کلاس جدید','اطلاعات درس و نیمسال را وارد کنید؛ در صورت نبودن درس، دانشگاه یا نیمسال، ساخته می‌شوند.',
+      formStart('create-class','lms-grid two') +
+      field('نام درس','course_title','text','required placeholder="مثلاً اصول حسابداری ۱"') +
+      field('کد درس','course_code','text','placeholder="مثلاً ACC101"') +
+      field('دانشگاه / مؤسسه','university_name','text','placeholder="مثلاً دانشگاه تهران ـ پردیس کیش"') +
+      field('نیمسال تحصیلی','term_name','text','required placeholder="مثلاً نیمسال اول ۱۴۰۵–۱۴۰۶"') +
+      field('شماره کلاس / گروه','section','text','required value="۱"') +
+      field('ظرفیت','capacity','number','required min="1" max="500" value="30"') +
+      '<div class="lms-form-actions">' + formEnd('ایجاد کلاس') + '</div></form>');
+  }
+
+  function classesPage() {
+    return heading('کلاس‌ها','ایجاد و مدیریت کلاس‌های آموزشی.') +
+      (isStaff() ? classForm() : '') + classesCards(data.classes,isStaff());
+  }
+
+  function studentsPage() {
+    const classId = selectedClassId || (data.classes[0] && data.classes[0].id) || '';
+    const c = byId(data.classes,classId);
+    const enrollments = data.enrollments.filter(e => e.class_id === classId);
+    const rows = enrollments.map(e => {
+      const p = byId(data.profiles,e.student_id);
+      return '<tr><td>' + esc(p ? p.full_name : 'دانشجو') + '</td><td>' +
+        esc(p ? p.student_code : '—') + '</td><td>' + esc(p ? p.phone : '—') +
+        '</td><td>' + statusTag(e.status,e.status === 'active' ? 'green' : 'amber') +
+        '</td><td>' + actionBtn('تعلیق / فعال‌سازی','toggle-enrollment',e.id,'') + '</td></tr>';
+    }).join('');
+    return heading('مدیریت دانشجویان','ثبت دانشجو در کلاس با کد دانشجویی و مشاهده وضعیت عضویت.') +
+      (data.classes.length ? select('انتخاب کلاس','class_id',classOptions(),'data-change="class" value="' + esc(classId) + '"') : '') +
+      (c ? card('افزودن دانشجو به ' + classTitle(c),'دانشجو باید قبلاً ثبت‌نام کرده و حسابش توسط استاد تأیید شده باشد.',
+        formStart('enroll-student') +
+        field('کد دانشجویی','student_code','text','required placeholder="کد دانشجویی دقیق"') +
+        formEnd('افزودن به کلاس')) : empty('ابتدا یک کلاس ایجاد کنید.')) +
+      card('فهرست دانشجویان','اطلاعات فقط برای مدرس و مدیر قابل مشاهده است.',
+        '<div class="lms-table-wrap"><table><thead><tr><th>نام</th><th>کد دانشجویی</th><th>تلفن</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>' +
+        (rows || '') + '</tbody></table></div>' + (!rows ? empty('هنوز دانشجویی به این کلاس اضافه نشده است.') : ''));
+  }
+
+  function sessionsPage() {
+    const options = classOptions();
+    const list = data.sessions.filter(s => !selectedClassId || s.class_id === selectedClassId);
+    const rows = list.map(s => {
+      const c = byId(data.classes,s.class_id);
+      return '<tr><td>' + fa(s.session_number) + '</td><td>' + esc(s.title) +
+        '</td><td>' + date(s.session_date) + '</td><td>' +
+        statusTag(s.status === 'held' ? 'برگزار شده' : s.status === 'cancelled' ? 'لغو شده' : 'برنامه‌ریزی‌شده',
+          s.status === 'held' ? 'green' : 'amber') + '</td><td>' +
+        (s.status !== 'held' ? actionBtn('ثبت برگزاری','mark-held',s.id,'primary') : '—') + '</td></tr>';
+    }).join('');
+    return heading('جلسات آموزشی','هر جلسه را ثبت کنید و پس از برگزاری، دسترسی منابع همان جلسه را آزاد کنید.') +
+      (options.length ? select('فیلتر کلاس','class_filter',[{value:'',label:'همه کلاس‌ها'}].concat(options),'data-change="session-class"') : '') +
+      card('ثبت جلسه جدید','شماره جلسه در هر کلاس باید یکتا باشد.',
+        formStart('create-session','lms-grid two') +
+        select('کلاس','class_id',options,'required') +
+        field('شماره جلسه','session_number','number','required min="1"') +
+        field('عنوان جلسه','title','text','required') +
+        field('تاریخ برگزاری','session_date','date','') +
+        textarea('توضیحات','description','') +
+        '<div class="lms-form-actions">' + formEnd('ثبت جلسه') + '</div></form>') +
+      card('فهرست جلسات','وضعیت «برگزار شده» شرط آزادسازی منابع جلسه برای دانشجو است.',
+        '<div class="lms-table-wrap"><table><thead><tr><th>جلسه</th><th>عنوان</th><th>تاریخ</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>' +
+        (rows || '<tr><td colspan="5">جلسه‌ای ثبت نشده است.</td></tr>') +
+        '</tbody></table></div>');
+  }
+
+  function materialsPage() {
+    if (isStaff()) {
+      const options = classOptions();
+      const sessionOpts = [{value:'',label:'بدون اتصال به جلسه'}].concat(sessionOptions());
+      const list = data.materials;
+      return heading('بانک منابع آموزشی','متن، فایل، لینک یا ویدئوی هر جلسه را ثبت و زمان انتشار آن را کنترل کنید.') +
+        card('افزودن منبع آموزشی','برای فایل‌های بارگذاری‌شده، دسترسی خصوصی و امضای موقت لینک استفاده می‌شود.',
+          formStart('create-material','lms-grid two') +
+          select('کلاس','class_id',options,'required data-material-class') +
+          select('جلسه مرتبط','session_id',sessionOpts,'') +
+          field('عنوان منبع','title','text','required') +
+          select('نوع منبع','material_type',[
+            {value:'text',label:'متن آموزشی'},
+            {value:'file',label:'فایل PDF / Word / Excel'},
+            {value:'link',label:'لینک خارجی'},
+            {value:'video',label:'ویدئوی آموزشی / SpotPlayer'}
+          ]) +
+          textarea('متن آموزشی','content','') +
+          field('آدرس لینک یا SpotPlayer','external_url','url','placeholder="https://"') +
+          '<label>انتخاب فایل (حداکثر ۱۰ مگابایت)<input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.txt,.mp4"></label>' +
+          '<label class="lms-check"><input type="checkbox" name="is_published" checked> انتشار برای دانشجو (در صورت اتصال به جلسه، پس از ثبت برگزاری آزاد می‌شود)</label>' +
+          '<div class="lms-form-actions">' + formEnd('ذخیره منبع') + '</div></form>') +
+        materialsCards(list,true);
+    }
+    return heading('منابع آموزشی','منابعی نمایش داده می‌شوند که استاد منتشر کرده و جلسه مرتبط با آن‌ها برگزار شده باشد.') +
+      materialsCards(data.materials,false);
+  }
+
+  function materialsCards(list, teacher) {
+    if (!list.length) return empty(teacher ? 'هنوز منبعی ثبت نشده است.' : 'هنوز منبعی برای شما آزاد نشده است.');
+    return '<div class="lms-grid two">' + list.map(m => {
+      const s = byId(data.sessions,m.session_id);
+      const type = {text:'متن',file:'فایل',link:'لینک',video:'ویدئو'}[m.material_type] || 'منبع';
+      const content = m.material_type === 'text' ? '<div class="lms-material-text">' + esc(m.content || '') + '</div>' :
+        (m.external_url ? '<p class="lms-muted">' + esc(m.external_url) + '</p>' : '');
+      return card(m.title, type + (s ? ' · جلسه ' + fa(s.session_number) : ' · منبع عمومی'),
+        content + '<div class="lms-card-actions">' +
+        (m.material_type === 'text' ? '' : actionBtn(m.material_type === 'file' ? 'دریافت فایل' : 'باز کردن منبع','open-material',m.id,'primary')) +
+        (teacher ? statusTag(m.is_published ? 'منتشر شده' : 'پیش‌نویس',m.is_published ? 'green' : 'amber') : '') +
+        '</div>');
+    }).join('') + '</div>';
+  }
+
+  function assignmentCards(list, teacher) {
+    if (!list.length) return empty(teacher ? 'هنوز تکلیفی تعریف نشده است.' : 'تکلیف منتشرشده‌ای برای شما وجود ندارد.');
+    return '<div class="lms-grid two">' + list.map(a => {
+      const c = byId(data.classes,a.class_id);
+      const submission = data.submissions.find(s => s.assignment_id === a.id && s.student_id === profile.id);
+      const body = '<p class="lms-preserve">' + esc(a.description) + '</p><div class="lms-meta">' +
+        '<span>مهلت: ' + dateTime(a.due_at) + '</span><span>حداکثر: ' + fa(a.max_score) + ' امتیاز</span></div>' +
+        (teacher ? '<div class="lms-card-actions">' +
+          statusTag(a.is_published ? 'منتشر شده' : 'پیش‌نویس',a.is_published ? 'green' : 'amber') +
+          actionBtn(a.is_published ? 'لغو انتشار' : 'انتشار','toggle-assignment',a.id,'primary') +
+          '</div>' :
+          '<div class="lms-submission-state">' +
+          (submission ? statusTag(submission.score == null ? 'ارسال شده / در انتظار بررسی' : 'نمره ثبت شده',submission.score == null ? 'amber' : 'green') : statusTag('ارسال نشده','amber')) +
+          (submission && submission.score != null ? '<p>نمره: ' + fa(submission.score) + ' از ' + fa(a.max_score) + '</p><p>' + esc(submission.feedback || '') + '</p>' : '') +
+          '</div>' +
+          (submission && submission.score != null ? '' :
+            formStart('submit-assignment','lms-inline-form') +
+            '<input type="hidden" name="assignment_id" value="' + esc(a.id) + '">' +
+            textarea('پاسخ تشریحی','answer_text','required') +
+            '<label>فایل پاسخ (اختیاری، حداکثر ۱۰ مگابایت)<input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.zip"></label>' +
+            formEnd(submission ? 'به‌روزرسانی پاسخ' : 'ارسال پاسخ')) ) +
+          '</div>';
+      return card(a.title, (c ? classTitle(c) + ' · ' : '') + 'مهلت ' + date(a.due_at), body);
+    }).join('') + '</div>';
+  }
+
+  function assignmentsPage() {
+    if (isStaff()) {
+      return heading('تکالیف و تمرین‌ها','تکلیف را به کلاس متصل کنید، مهلت و امتیاز تعیین کنید و سپس منتشر کنید.') +
+        card('تعریف تکلیف جدید','ارسال دیرهنگام به‌تنهایی باعث کسر امتیاز خودکار نمی‌شود.',
+          formStart('create-assignment','lms-grid two') +
+          select('کلاس','class_id',classOptions(),'required') +
+          select('جلسه مرتبط','session_id',[{value:'',label:'بدون اتصال به جلسه'}].concat(sessionOptions())) +
+          field('عنوان تکلیف','title','text','required') +
+          field('مهلت تحویل','due_at','datetime-local','') +
+          field('حداکثر امتیاز','max_score','number','required min="0" step="0.25" value="10"') +
+          textarea('شرح و دستورالعمل','description','required') +
+          '<label class="lms-check"><input type="checkbox" name="is_published"> انتشار فوری</label>' +
+          '<div class="lms-form-actions">' + formEnd('ثبت تکلیف') + '</div></form>') +
+        assignmentCards(data.assignments,true);
+    }
+    return heading('تکالیف من','پاسخ خود را ثبت کنید. استاد پس از بررسی، نمره و بازخورد را در همین صفحه نمایش می‌دهد.') +
+      assignmentCards(data.assignments.filter(a => a.is_published),false);
+  }
+
+  function submissionsPage() {
+    const rows = data.submissions.map(s => {
+      const a = byId(data.assignments,s.assignment_id);
+      const c = a ? byId(data.classes,a.class_id) : null;
+      return '<article class="lms-card"><div class="lms-card-head"><div><h3>' +
+        esc(a ? a.title : 'تکلیف') + '</h3><p>' + esc(studentName(s.student_id)) +
+        ' · ' + dateTime(s.submitted_at) + '</p></div>' +
+        statusTag(s.score == null ? 'در انتظار بررسی' : 'نمره‌گذاری شده',s.score == null ? 'amber' : 'green') +
+        '</div><div class="lms-material-text">' + esc(s.answer_text || 'پاسخ متنی ندارد؛ فایل پیوست را بررسی کنید.') + '</div>' +
+        (s.storage_path ? actionBtn('دریافت فایل پاسخ','open-submission',s.id,'') : '') +
+        formStart('grade-submission','lms-grid two') +
+        '<input type="hidden" name="submission_id" value="' + esc(s.id) + '">' +
+        field('نمره از ' + fa(a ? a.max_score : 0),'score','number','required min="0" max="' + esc(a ? a.max_score : 0) + '" step="0.25" value="' + esc(s.score == null ? '' : s.score) + '"') +
+        textarea('بازخورد استاد','feedback','') +
+        '<div class="lms-form-actions">' + formEnd('ثبت ارزیابی') + '</div></form></article>';
+    }).join('');
+    return heading('ارسال‌ها و نمره‌دهی','پاسخ‌های دانشجویان را بررسی کنید و نمره/بازخورد ثبت کنید.') +
+      (rows ? '<div class="lms-stack">' + rows + '</div>' : empty('هنوز پاسخی برای بررسی ارسال نشده است.'));
+  }
+
+  function examsPage() {
+    if (isStaff()) {
+      const list = data.exams.map(e => card(e.title, classTitle(byId(data.classes,e.class_id) || {}) +
+        ' · ' + dateTime(e.opens_at),
+        '<p>' + esc(e.description || '') + '</p><p>تعداد سؤال: ' + fa((e.questions || []).length) +
+        ' · حداکثر نمره: ' + fa(e.max_score) + '</p><div class="lms-card-actions">' +
+        statusTag(e.is_published ? 'منتشر شده' : 'پیش‌نویس',e.is_published ? 'green' : 'amber') +
+        actionBtn(e.is_published ? 'لغو انتشار' : 'انتشار','toggle-exam',e.id,'primary') +
+        '</div>')).join('');
+      return heading('آزمون‌ها','سؤال‌های تشریحی تعریف کنید؛ دانشجو پاسخ می‌دهد و نمره نهایی توسط استاد ثبت می‌شود.') +
+        card('ایجاد آزمون','هر خط از کادر سؤال‌ها یک سؤال مستقل خواهد بود.',
+          formStart('create-exam','lms-grid two') +
+          select('کلاس','class_id',classOptions(),'required') +
+          field('عنوان آزمون','title','text','required') +
+          field('شروع آزمون','opens_at','datetime-local','') +
+          field('پایان آزمون','closes_at','datetime-local','') +
+          field('حداکثر نمره','max_score','number','required min="0" step="0.25" value="20"') +
+          textarea('توضیح آزمون','description','') +
+          textarea('سؤال‌ها (هر سؤال در یک خط)','questions','required placeholder="سؤال اول&#10;سؤال دوم"') +
+          '<label class="lms-check"><input type="checkbox" name="is_published"> انتشار فوری</label>' +
+          '<div class="lms-form-actions">' + formEnd('ثبت آزمون') + '</div></form>') +
+        (list ? '<div class="lms-stack">' + list + '</div>' : empty('آزمونی ثبت نشده است.'));
+    }
+    const list = data.exams.filter(e => e.is_published).map(e => {
+      const attempt = data.attempts.find(a => a.exam_id === e.id && a.student_id === profile.id);
+      const qs = e.questions || [];
+      const answers = attempt && attempt.answers ? attempt.answers : {};
+      const form = attempt && attempt.score != null ? '<p>نمره: ' + fa(attempt.score) + ' از ' + fa(e.max_score) +
+        '</p><p>' + esc(attempt.feedback || '') + '</p>' :
+        formStart('submit-exam','lms-form') +
+        '<input type="hidden" name="exam_id" value="' + esc(e.id) + '">' +
+        qs.map((q,i) => textarea('سؤال ' + fa(i+1) + ': ' + q.prompt,'answer_' + i,
+          'required data-question="' + i + '"')).join('') +
+        formEnd(attempt ? 'به‌روزرسانی پاسخ‌ها' : 'ارسال پاسخ آزمون');
+      return card(e.title, dateTime(e.opens_at) + ' تا ' + dateTime(e.closes_at),
+        '<p>' + esc(e.description || '') + '</p><p>حداکثر نمره: ' + fa(e.max_score) + '</p>' +
+        (attempt ? statusTag(attempt.score == null ? 'پاسخ ثبت شده / در انتظار نمره' : 'ارزیابی شده',
+          attempt.score == null ? 'amber' : 'green') : statusTag('آماده شرکت','blue')) +
+        form);
+    }).join('');
+    return heading('آزمون‌های من','آزمون‌های منتشرشده کلاس‌های شما در این بخش قرار می‌گیرند.') +
+      (list ? '<div class="lms-stack">' + list + '</div>' : empty('آزمون فعالی برای شما وجود ندارد.'));
+  }
+
+  function messagesPage() {
+    const classId = selectedClassId || (data.classes[0] && data.classes[0].id) || '';
+    const currentClass = byId(data.classes,classId);
+    const thread = data.messages.filter(m => !classId || m.class_id === classId);
+    const messages = thread.map(m => '<div class="lms-message ' +
+      (m.sender_id === profile.id ? 'mine' : 'theirs') + '"><p>' + esc(m.body) +
+      '</p><small>' + (m.sender_id === profile.id ? 'ارسال‌شده' : 'دریافتی') +
+      ' · ' + dateTime(m.created_at) + '</small></div>').join('');
+    let recipientOptions = [];
+    if (isStaff()) {
+      const ids = data.enrollments.filter(e => e.class_id === classId && e.status === 'active').map(e => e.student_id);
+      recipientOptions = data.profiles.filter(p => ids.includes(p.id)).map(p => ({value:p.id,label:(p.full_name || p.student_code || 'دانشجو') + ' · ' + (p.student_code || '')}));
+    } else if (currentClass) {
+      recipientOptions = [{value:currentClass.teacher_id,label:'استاد درس'}];
+    }
+    return heading(isStaff() ? 'ارتباط با دانشجویان' : 'پیام به استاد',
+      'گفت‌وگوی مستقیم در محدوده کلاس؛ پیام‌ها در پایگاه داده ذخیره می‌شوند.') +
+      (data.classes.length ? select('کلاس','class_filter',classOptions(),'data-change="message-class"') : '') +
+      card('گفت‌وگو' + (currentClass ? ' · ' + classTitle(currentClass) : ''),
+        'از ارسال اطلاعات حساس یا رمز عبور خودداری کنید.',
+        '<div class="lms-chat">' + (messages || empty('هنوز پیامی ثبت نشده است.')) + '</div>' +
+        formStart('send-message','lms-message-form') +
+        select('گیرنده','recipient_id',recipientOptions,'required') +
+        textarea('متن پیام','body','required maxlength="10000"') +
+        formEnd('ارسال پیام'));
+  }
+
+  function notesPage() {
+    const list = data.notes.filter(n => n.student_id === profile.id);
+    return heading('یادداشت‌های شخصی','یادداشت‌های شما فقط در حساب خودتان قابل مشاهده است.') +
+      card('یادداشت جدید','برای خلاصه‌نویسی نکات هر جلسه.',
+        formStart('create-note') + field('عنوان','title','text','required') +
+        textarea('متن یادداشت','body','required') + formEnd('ذخیره یادداشت')) +
+      (list.length ? '<div class="lms-grid two">' + list.map(n => card(n.title,date(n.updated_at),
+        '<div class="lms-material-text">' + esc(n.body) + '</div>' +
+        actionBtn('حذف یادداشت','delete-note',n.id,'danger'))).join('') + '</div>' : empty('هنوز یادداشتی ثبت نکرده‌اید.'));
+  }
+
+  function bookmarksPage() {
+    const list = data.bookmarks.map(b => byId(data.materials,b.material_id)).filter(Boolean);
+    return heading('نشان‌شده‌ها','دسترسی سریع به منابعی که ذخیره کرده‌اید.') +
+      materialsCards(list,false);
+  }
+
+  function statsPage() {
+    const graded = data.submissions.filter(s => s.student_id === profile.id && s.score != null);
+    const gradedExams = data.attempts.filter(a => a.student_id === profile.id && a.score != null);
+    const earned = graded.reduce((n,s) => n + Number(s.score || 0),0) +
+      gradedExams.reduce((n,a) => n + Number(a.score || 0),0);
+    const possible = graded.reduce((n,s) => n + Number(byId(data.assignments,s.assignment_id)?.max_score || 0),0) +
+      gradedExams.reduce((n,a) => n + Number(byId(data.exams,a.exam_id)?.max_score || 0),0);
+    return heading('پیشرفت من','نمره فقط از مواردی محاسبه می‌شود که استاد بررسی کرده است؛ فرصت‌های از دست‌رفته امتیاز منفی ندارند.') +
+      '<div class="lms-stats">' +
+        stat('امتیاز کسب‌شده',fa(earned),'★') +
+        stat('امتیاز موارد ارزیابی‌شده',fa(possible),'✓') +
+        stat('تکالیف بررسی‌شده',fa(graded.length),'▤') +
+        stat('آزمون‌های نمره‌گذاری‌شده',fa(gradedExams.length),'▧') +
+      '</div>' + card('جزئیات ارزیابی','امتیازهای ثبت‌شده توسط استاد',
+        '<div class="lms-table-wrap"><table><thead><tr><th>فعالیت</th><th>نوع</th><th>نمره</th><th>بازخورد</th></tr></thead><tbody>' +
+        graded.map(s => '<tr><td>' + esc(byId(data.assignments,s.assignment_id)?.title || 'تکلیف') +
+          '</td><td>تکلیف</td><td>' + fa(s.score) + '</td><td>' + esc(s.feedback || '—') + '</td></tr>').join('') +
+        gradedExams.map(a => '<tr><td>' + esc(byId(data.exams,a.exam_id)?.title || 'آزمون') +
+          '</td><td>آزمون</td><td>' + fa(a.score) + '</td><td>' + esc(a.feedback || '—') + '</td></tr>').join('') +
+        '</tbody></table></div>');
+  }
+
+  function assistantPage() {
+    return heading('دستیار یادگیری','این قابلیت پس از اتصال امن مدل هوش مصنوعی فعال می‌شود.') +
+      card('یادگیری هوشمند','در حال حاضر هیچ مدل هوش مصنوعی به این سامانه متصل نیست.',
+        '<p>برای جلوگیری از افشای کلید API، دستیار باید از طریق Backend یا Edge Function امن پیاده‌سازی شود. تا آن زمان، از منابع آزادشده و پیام به استاد استفاده کنید.</p>' +
+        '<div class="lms-note">قابلیت‌های هدف: توضیح مفاهیم، ساخت تمرین از مباحث تدریس‌شده و پرسش‌وپاسخ آموزشی؛ بدون کسر امتیاز خودکار از دانشجو.</div>');
+  }
+
+  function profilePage() {
+    return heading('پروفایل من','اطلاعات حساب احراز هویت‌شده شما.') +
+      card(profile.full_name || 'کاربر',isStaff() ? 'حساب مدرس' : 'حساب دانشجو',
+        '<div class="lms-profile-grid"><div><small>ایمیل</small><b>' + esc(data.email) +
+        '</b></div><div><small>کد دانشجویی</small><b>' + esc(profile.student_code || '—') +
+        '</b></div><div><small>شماره همراه</small><b>' + esc(profile.phone || '—') +
+        '</b></div><div><small>وضعیت حساب</small><b>تأییدشده</b></div></div>');
+  }
+
+  function pageBody() {
+    if (page === 'dashboard') return dashboard();
+    if (page === 'classes') return classesPage();
+    if (page === 'students' && isStaff()) return studentsPage();
+    if (page === 'sessions' && isStaff()) return sessionsPage();
+    if (page === 'materials') return materialsPage();
+    if (page === 'assignments') return assignmentsPage();
+    if (page === 'submissions' && isStaff()) return submissionsPage();
+    if (page === 'exams') return examsPage();
+    if (page === 'messages') return messagesPage();
+    if (page === 'notes' && !isStaff()) return notesPage();
+    if (page === 'bookmarks' && !isStaff()) return bookmarksPage();
+    if (page === 'stats' && !isStaff()) return statsPage();
+    if (page === 'assistant' && !isStaff()) return assistantPage();
+    if (page === 'profile' && !isStaff()) return profilePage();
+    if (page === 'reports' && isStaff()) return reportsPage();
+    return dashboard();
+  }
+
+  function reportsPage() {
+    const students = data.profiles;
+    const rows = students.map(p => {
+      const ss = data.submissions.filter(s => s.student_id === p.id && s.score != null);
+      const aa = data.attempts.filter(a => a.student_id === p.id && a.score != null);
+      const points = ss.reduce((n,s) => n + Number(s.score || 0),0) +
+        aa.reduce((n,a) => n + Number(a.score || 0),0);
+      return '<tr><td>' + esc(p.full_name || '—') + '</td><td>' +
+        esc(p.student_code || '—') + '</td><td>' + fa(points) +
+        '</td><td>' + fa(ss.length + aa.length) + '</td></tr>';
+    }).join('');
+    return heading('گزارش عملکرد','خلاصه امتیازهای ثبت‌شده برای دانشجویان.') +
+      card('عملکرد دانشجویان','فقط ارزیابی‌های نهایی‌شده در محاسبه لحاظ می‌شوند.',
+        '<div class="lms-table-wrap"><table><thead><tr><th>دانشجو</th><th>کد دانشجویی</th><th>امتیاز کسب‌شده</th><th>موارد ارزیابی‌شده</th></tr></thead><tbody>' +
+        (rows || '<tr><td colspan="4">داده‌ای وجود ندارد.</td></tr>') +
+        '</tbody></table></div>');
+  }
+
+  function render() {
+    shell();
+    const host = $('.lms-content');
+    if (host) host.innerHTML = pageBody();
+  }
+
+  async function refresh() {
+    try {
+      await loadData();
+      render();
+      toast('اطلاعات به‌روز شد.');
+    } catch (e) {
+      toast('به‌روزرسانی ناموفق بود: ' + e.message);
+    }
+  }
+
+  async function createOrGet(table, column, value, extra) {
+    const existing = await run(client.from(table).select('*').ilike(column,value).limit(1));
+    if (existing.length) return existing[0];
+    const inserted = await run(client.from(table).insert(Object.assign({[column]:value},extra || {})).select('*').single());
+    return inserted[0] || inserted;
+  }
+
+  async function onSubmit(event) {
+    const form = event.target.closest('form[data-form]');
+    if (!form) return;
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) { button.disabled = true; button.textContent = 'در حال ذخیره…'; }
+    const f = new FormData(form);
+    const v = name => String(f.get(name) || '').trim();
+    try {
+      switch (form.dataset.form) {
+        case 'create-class': {
+          const university = v('university_name') ? await createOrGet('universities','name',v('university_name'),{created_by:profile.id}) : null;
+          const courseRows = await run(client.from('courses').select('*').ilike('code',v('course_code')).limit(1));
+          const course = courseRows[0] || (await run(client.from('courses').insert({
+            title:v('course_title'),code:v('course_code') || null,created_by:profile.id
+          }).select('*')))[0];
+          const term = await createOrGet('terms','name',v('term_name'),{created_by:profile.id});
+          await run(client.from('classes').insert({
+            course_id:course.id, university_id:university ? university.id : null,
+            term_id:term.id, teacher_id:profile.id, section:v('section'),
+            capacity:Number(v('capacity') || 30), status:'active'
+          }));
+          toast('کلاس ایجاد شد.');
+          page='classes';
+          break;
+        }
+        case 'enroll-student': {
+          const found = await run(client.from('profiles').select('id,full_name,student_code,role,approval_status')
+            .eq('student_code',v('student_code')).limit(1));
+          const student = found[0];
+          if (!student || student.role !== 'student') throw new Error('دانشجویی با این کد پیدا نشد.');
+          if (student.approval_status !== 'approved') throw new Error('حساب دانشجو هنوز توسط استاد تأیید نشده است.');
+          if (!selectedClassId) selectedClassId = data.classes[0] ? data.classes[0].id : '';
+          if (!selectedClassId) throw new Error('ابتدا کلاس را انتخاب کنید.');
+          await run(client.from('class_enrollments').insert({
+            class_id:selectedClassId,student_id:student.id,status:'active',enrolled_by:profile.id
+          }));
+          toast('دانشجو به کلاس اضافه شد.');
+          break;
+        }
+        case 'create-session': {
+          await run(client.from('sessions').insert({
+            class_id:v('class_id'),session_number:Number(v('session_number')),
+            title:v('title'),session_date:v('session_date') || null,
+            description:v('description') || null,status:'scheduled',created_by:profile.id
+          }));
+          toast('جلسه ثبت شد.');
+          break;
+        }
+        case 'create-material': {
+          const type = v('material_type');
+          const classId = v('class_id');
+          const file = form.elements.file && form.elements.file.files[0];
+          let path = null;
+          if (type === 'file') {
+            if (!file) throw new Error('برای منبع از نوع فایل، یک فایل انتخاب کنید.');
+            if (file.size > 10 * 1024 * 1024) throw new Error('حجم فایل نباید بیشتر از ۱۰ مگابایت باشد.');
+            path = classId + '/materials/' + Date.now() + '-' + file.name.replace(/[^\w.\-آ-ی]/g,'_');
+            const uploaded = await client.storage.from(BUCKET).upload(path,file,{upsert:false});
+            if (uploaded.error) throw uploaded.error;
+          }
+          await run(client.from('materials').insert({
+            class_id:classId,session_id:v('session_id') || null,title:v('title'),
+            description:v('description') || null,material_type:type,
+            content:type === 'text' ? v('content') : null,
+            external_url:(type === 'link' || type === 'video') ? v('external_url') : null,
+            storage_path:path,is_published:f.get('is_published') === 'on',created_by:profile.id
+          }));
+          toast('منبع آموزشی ذخیره شد.');
+          break;
+        }
+        case 'create-assignment': {
+          await run(client.from('assignments').insert({
+            class_id:v('class_id'),session_id:v('session_id') || null,
+            title:v('title'),description:v('description'),due_at:v('due_at') ? new Date(v('due_at')).toISOString() : null,
+            max_score:Number(v('max_score')),is_published:f.get('is_published') === 'on',created_by:profile.id
+          }));
+          toast('تکلیف ثبت شد.');
+          break;
+        }
+        case 'submit-assignment': {
+          const assignment = byId(data.assignments,v('assignment_id'));
+          if (!assignment) throw new Error('تکلیف پیدا نشد.');
+          const existing = data.submissions.find(s => s.assignment_id === assignment.id && s.student_id === profile.id);
+          if (existing && existing.score != null) throw new Error('این تکلیف نمره‌گذاری شده و امکان تغییر پاسخ بسته است.');
+          const file = form.elements.file && form.elements.file.files[0];
+          let path = existing ? existing.storage_path : null;
+          if (file) {
+            if (file.size > 10 * 1024 * 1024) throw new Error('حجم فایل نباید بیشتر از ۱۰ مگابایت باشد.');
+            path = assignment.class_id + '/submissions/' + profile.id + '/' + Date.now() + '-' + file.name.replace(/[^\w.\-آ-ی]/g,'_');
+            const uploaded = await client.storage.from(BUCKET).upload(path,file,{upsert:false});
+            if (uploaded.error) throw uploaded.error;
+          }
+          const payload = {answer_text:v('answer_text'),storage_path:path,status:'submitted',submitted_at:new Date().toISOString()};
+          const response = existing
+            ? await client.from('assignment_submissions').update(payload).eq('id',existing.id)
+            : await client.from('assignment_submissions').insert(Object.assign(payload,{assignment_id:assignment.id,student_id:profile.id}));
+          if (response.error) throw response.error;
+          toast('پاسخ تکلیف ثبت شد. دیرکرد باعث کسر امتیاز خودکار نمی‌شود.');
+          break;
+        }
+        case 'grade-submission': {
+          const submission = byId(data.submissions,v('submission_id'));
+          const assignment = submission ? byId(data.assignments,submission.assignment_id) : null;
+          const score = Number(v('score'));
+          if (!assignment || score < 0 || score > Number(assignment.max_score)) throw new Error('نمره خارج از محدوده مجاز است.');
+          await run(client.from('assignment_submissions').update({
+            score:score,feedback:v('feedback') || null,status:'graded',
+            graded_at:new Date().toISOString(),graded_by:profile.id
+          }).eq('id',submission.id));
+          toast('نمره و بازخورد ثبت شد.');
+          break;
+        }
+        case 'create-exam': {
+          const questions = v('questions').split(/\r?\n/).map(x => x.trim()).filter(Boolean)
+            .map((prompt,i) => ({id:'q' + (i+1),prompt:prompt}));
+          if (!questions.length) throw new Error('حداقل یک سؤال وارد کنید.');
+          await run(client.from('exams').insert({
+            class_id:v('class_id'),title:v('title'),description:v('description') || null,
+            questions:questions,opens_at:v('opens_at') ? new Date(v('opens_at')).toISOString() : null,
+            closes_at:v('closes_at') ? new Date(v('closes_at')).toISOString() : null,
+            max_score:Number(v('max_score')),is_published:f.get('is_published') === 'on',created_by:profile.id
+          }));
+          toast('آزمون ثبت شد.');
+          break;
+        }
+        case 'submit-exam': {
+          const exam = byId(data.exams,v('exam_id'));
+          if (!exam) throw new Error('آزمون پیدا نشد.');
+          const answers = {};
+          (exam.questions || []).forEach((q,i) => { answers[q.id] = v('answer_' + i); });
+          const existing = data.attempts.find(a => a.exam_id === exam.id && a.student_id === profile.id);
+          if (existing && existing.score != null) throw new Error('این آزمون نمره‌گذاری شده است.');
+          const payload = {answers:answers,submitted_at:new Date().toISOString()};
+          const response = existing
+            ? await client.from('exam_attempts').update(payload).eq('id',existing.id)
+            : await client.from('exam_attempts').insert(Object.assign(payload,{exam_id:exam.id,student_id:profile.id}));
+          if (response.error) throw response.error;
+          toast('پاسخ آزمون ثبت شد.');
+          break;
+        }
+        case 'grade-exam': {
+          const attempt = byId(data.attempts,v('attempt_id'));
+          const exam = attempt ? byId(data.exams,attempt.exam_id) : null;
+          const score = Number(v('score'));
+          if (!exam || score < 0 || score > Number(exam.max_score)) throw new Error('نمره خارج از محدوده مجاز است.');
+          await run(client.from('exam_attempts').update({
+            score:score,feedback:v('feedback') || null,graded_at:new Date().toISOString(),graded_by:profile.id
+          }).eq('id',attempt.id));
+          toast('ارزیابی آزمون ثبت شد.');
+          break;
+        }
+        case 'send-message': {
+          const classId = v('class_id') || selectedClassId || (data.classes[0] && data.classes[0].id);
+          const recipient = v('recipient_id');
+          if (!classId || !recipient) throw new Error('کلاس و گیرنده را انتخاب کنید.');
+          await run(client.from('messages').insert({
+            class_id:classId,sender_id:profile.id,recipient_id:recipient,body:v('body')
+          }));
+          toast('پیام ارسال شد.');
+          break;
+        }
+        case 'create-note': {
+          await run(client.from('student_notes').insert({student_id:profile.id,title:v('title'),body:v('body')}));
+          toast('یادداشت ذخیره شد.');
+          break;
+        }
+      }
+      await loadData();
+      render();
+    } catch (error) {
+      toast(error.message || 'ذخیره اطلاعات ناموفق بود.');
+      if (button) { button.disabled = false; button.textContent = 'تلاش دوباره'; }
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function onClick(event) {
+    const button = event.target.closest('[data-action]');
+    if (!button) return;
+    const action = button.dataset.action;
+    const id = button.dataset.id;
+    try {
+      if (action === 'navigate') {
+        page = id;
+        selectedClassId = '';
+        render();
+      } else if (action === 'menu') {
+        $('#lms-sidebar').classList.toggle('open');
+      } else if (action === 'refresh') {
+        await refresh();
+      } else if (action === 'logout') {
+        await client.auth.signOut();
+      } else if (action === 'open-class') {
+        selectedClassId = id;
+        page = isStaff() ? 'students' : 'materials';
+        render();
+      } else if (action === 'class-students') {
+        selectedClassId = id;
+        page = 'students';
+        render();
+      } else if (action === 'mark-held') {
+        await run(client.from('sessions').update({status:'held'}).eq('id',id));
+        toast('جلسه برگزارشده ثبت شد؛ منابع آن برای دانشجویان واجد شرایط آزاد می‌شوند.');
+        await loadData(); render();
+      } else if (action === 'toggle-assignment') {
+        const item = byId(data.assignments,id);
+        await run(client.from('assignments').update({is_published:!item.is_published}).eq('id',id));
+        await loadData(); render();
+      } else if (action === 'toggle-exam') {
+        const item = byId(data.exams,id);
+        await run(client.from('exams').update({is_published:!item.is_published}).eq('id',id));
+        await loadData(); render();
+      } else if (action === 'toggle-enrollment') {
+        const item = byId(data.enrollments,id);
+        await run(client.from('class_enrollments').update({status:item.status === 'active' ? 'suspended' : 'active'}).eq('id',id));
+        await loadData(); render();
+      } else if (action === 'open-material') {
+        const item = byId(data.materials,id);
+        if (!item) return;
+        let url = item.external_url;
+        if (item.material_type === 'file' && item.storage_path) {
+          const signed = await client.storage.from(BUCKET).createSignedUrl(item.storage_path,3600);
+          if (signed.error) throw signed.error;
+          url = signed.data.signedUrl;
+        }
+        if (url) window.open(url,'_blank','noopener');
+      } else if (action === 'open-submission') {
+        const item = byId(data.submissions,id);
+        if (!item || !item.storage_path) return;
+        const signed = await client.storage.from(BUCKET).createSignedUrl(item.storage_path,3600);
+        if (signed.error) throw signed.error;
+        window.open(signed.data.signedUrl,'_blank','noopener');
+      } else if (action === 'delete-note') {
+        await run(client.from('student_notes').delete().eq('id',id));
+        await loadData(); render();
+      } else if (action === 'bookmark') {
+        const item = byId(data.materials,id);
+        if (!item) return;
+        const existing = data.bookmarks.find(b => b.material_id === item.id && b.student_id === profile.id);
+        if (existing) await run(client.from('student_bookmarks').delete().eq('id',existing.id));
+        else await run(client.from('student_bookmarks').insert({student_id:profile.id,material_id:item.id}));
+        await loadData(); render();
+      }
+    } catch (error) {
+      toast(error.message || 'عملیات انجام نشد.');
+    }
+  }
+
+  async function mount(userProfile, supabaseClient) {
+    profile = userProfile;
+    client = supabaseClient;
+    page = 'dashboard';
+    try {
+      await loadData();
+      render();
+    } catch (error) {
+      root.innerHTML = '<div class="lms-error" dir="rtl"><h2>اتصال بخش آموزشی کامل نشد</h2><p>' +
+        esc(error.message) + '</p><p>ابتدا فایل SQL همراه نسخه را در Supabase اجرا کنید و سپس صفحه را به‌روزرسانی کنید.</p>' +
+        '<button type="button" onclick="location.reload()">بارگذاری مجدد</button></div>';
+    }
+  }
+
+  window.HTechLMS = { mount:mount };
+})();
