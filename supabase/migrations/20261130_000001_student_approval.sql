@@ -15,6 +15,17 @@ create table if not exists public.profiles (
   reviewed_by uuid references auth.users(id)
 );
 
+-- Bring an existing profiles table up to the minimum schema required by HTech Learn.
+-- Existing values are preserved; missing fields receive safe defaults.
+alter table public.profiles add column if not exists full_name text not null default '';
+alter table public.profiles add column if not exists phone text;
+alter table public.profiles add column if not exists student_code text;
+alter table public.profiles add column if not exists role text not null default 'student';
+alter table public.profiles add column if not exists approval_status text not null default 'pending';
+alter table public.profiles add column if not exists created_at timestamptz not null default now();
+alter table public.profiles add column if not exists reviewed_at timestamptz;
+alter table public.profiles add column if not exists reviewed_by uuid references auth.users(id);
+
 create unique index if not exists profiles_student_code_unique
   on public.profiles(student_code)
   where student_code is not null and student_code <> '';
