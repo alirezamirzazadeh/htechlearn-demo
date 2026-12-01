@@ -16,7 +16,7 @@ as $$
   select exists (
     select 1 from public.profiles p
     where p.id = auth.uid()
-      and p.role = 'admin'
+      and p.role::text = 'admin'
       and p.approval_status = 'approved'
   );
 $$;
@@ -29,7 +29,7 @@ as $$
   select exists (
     select 1 from public.profiles p
     where p.id = auth.uid()
-      and p.role in ('admin','teacher')
+      and p.role::text in ('admin','teacher')
       and p.approval_status = 'approved'
   );
 $$;
@@ -255,7 +255,7 @@ as $$
     select 1 from public.profiles p
     join public.class_enrollments e on e.student_id = p.id
     where p.id = auth.uid()
-      and p.role = 'student'
+      and p.role::text = 'student'
       and p.approval_status = 'approved'
       and e.class_id = p_class_id
       and e.status = 'active'
