@@ -347,7 +347,9 @@
       return card(m.title, type + (s ? ' · جلسه ' + fa(s.session_number) : ' · منبع عمومی'),
         content + '<div class="lms-card-actions">' +
         (m.material_type === 'text' ? '' : actionBtn(m.material_type === 'file' ? 'دریافت فایل' : 'باز کردن منبع','open-material',m.id,'primary')) +
-        (teacher ? statusTag(m.is_published ? 'منتشر شده' : 'پیش‌نویس',m.is_published ? 'green' : 'amber') :
+        (teacher ?
+          statusTag(m.is_published ? 'منتشر شده' : 'پیش‌نویس',m.is_published ? 'green' : 'amber') +
+          actionBtn(m.is_published ? 'لغو انتشار' : 'انتشار','toggle-material',m.id,'primary') :
           actionBtn(data.bookmarks.some(b => b.material_id === m.id) ? 'حذف نشان' : 'نشان‌کردن','bookmark',m.id,'')) +
         '</div>');
     }).join('') + '</div>';
@@ -850,6 +852,10 @@
       } else if (action === 'mark-held') {
         await run(client.from('sessions').update({status:'held'}).eq('id',id));
         toast('جلسه برگزارشده ثبت شد؛ منابع آن برای دانشجویان واجد شرایط آزاد می‌شوند.');
+        await loadData(); render();
+      } else if (action === 'toggle-material') {
+        const item = byId(data.materials,id);
+        await run(client.from('materials').update({is_published:!item.is_published}).eq('id',id));
         await loadData(); render();
       } else if (action === 'toggle-assignment') {
         const item = byId(data.assignments,id);
