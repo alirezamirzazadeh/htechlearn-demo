@@ -70,7 +70,7 @@ grant select, update on public.profiles to authenticated;
 -- No client INSERT policy: the auth trigger creates profiles.
 -- No student UPDATE policy: students cannot self-approve or change their role.
 
--- Bootstrap the instructor only after they have registered through Supabase Auth.
+-- Bootstrap the instructor only after they have registered through the app form with full_name, student_code and phone metadata.
 -- Replace the email and run manually. Verify exactly one row was updated.
 -- update public.profiles p
 -- set role = 'admin', approval_status = 'approved', reviewed_at = now()
