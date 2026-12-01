@@ -665,6 +665,8 @@
           const type = v('material_type');
           const classId = v('class_id');
           const file = form.elements.file && form.elements.file.files[0];
+          if (type === 'text' && !v('content')) throw new Error('متن آموزشی را وارد کنید.');
+          if ((type === 'link' || type === 'video') && !v('external_url')) throw new Error('آدرس منبع را وارد کنید.');
           let path = null;
           if (type === 'file') {
             if (!file) throw new Error('برای منبع از نوع فایل، یک فایل انتخاب کنید.');
