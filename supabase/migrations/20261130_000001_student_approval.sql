@@ -40,7 +40,7 @@ as $$
   select exists (
     select 1 from public.profiles p
     where p.id = (select auth.uid())
-      and p.role = 'admin' and p.approval_status = 'approved'
+      and p.role::text = 'admin' and p.approval_status::text = 'approved'
   );
 $$;
 revoke all on function public.is_admin() from public;
