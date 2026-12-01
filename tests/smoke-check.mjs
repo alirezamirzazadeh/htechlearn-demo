@@ -25,6 +25,7 @@ assert.match(lms, /client\.from\('classes'\)/);
 assert.match(lms, /client\.from\('assignment_submissions'\)/);
 assert.match(lms, /createSignedUrl/);
 assert.match(lms, /mark-held/);
+assert.match(lms, /toggle-material/);
 assert.match(lms, /examAttemptsCards/);
 assert.match(lms, /htech-course-files/);
 assert.match(css, /Vazirmatn/);
