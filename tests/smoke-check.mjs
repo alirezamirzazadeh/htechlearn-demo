@@ -42,6 +42,11 @@ assert.match(sql, /materials_content_check/);
 assert.match(sql, /htech_lms_validate_enrollment/);
 assert.match(sql, /ظرفیت این کلاس تکمیل شده است/);
 assert.match(sql, /closes_at is null or opens_at is null or closes_at > opens_at/);
+assert.doesNotMatch(sql, /^as \\$/m, 'SQL function bodies must use a valid dollar-quote delimiter.');
+assert.doesNotMatch(sql, /^\\$;$/m, 'SQL function bodies must close with a valid dollar-quote delimiter.');
+assert.equal((sql.match(/^as \\$\\$/gm) || []).length,
+  (sql.match(/^\\$\\$;$/gm) || []).length,
+  'SQL dollar-quoted function bodies must be balanced.');
 
 for (const p of [
   'assets/img/favicon.svg',
