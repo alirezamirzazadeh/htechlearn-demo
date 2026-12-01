@@ -422,7 +422,12 @@ returns trigger
 language plpgsql security definer
 set search_path = public
 as $
-declare v_role text; v_approval text;
+declare
+  v_role text;
+  v_approval text;
+  v_check_capacity boolean := false;
+  v_capacity integer;
+  v_active_count integer;
 begin
   select role, approval_status into v_role, v_approval
   from public.profiles where id = new.student_id;
@@ -430,19 +435,22 @@ begin
     raise exception 'فقط حساب دانشجویی تأییدشده می‌تواند به کلاس اضافه شود.';
   end if;
 
-  if new.status = 'active' and (
-    tg_op = 'INSERT'
-    or old.status is distinct from 'active'
-    or old.class_id is distinct from new.class_id
-  ) then
-    if (
-      select count(*) from public.class_enrollments e
-      where e.class_id = new.class_id
-        and e.status = 'active'
-        and e.id <> new.id
-    ) >= (
-      select c.capacity from public.classes c where c.id = new.class_id
-    ) then
+  if new.status = 'active' then
+    if tg_op = 'INSERT' then
+      v_check_capacity := true;
+    else
+      v_check_capacity := old.status is distinct from 'active'
+        or old.class_id is distinct from new.class_id;
+    end if;
+  end if;
+
+  if v_check_capacity then
+    select capacity into v_capacity
+    from public.classes where id = new.class_id;
+    select count(*) into v_active_count
+    from public.class_enrollments
+    where class_id = new.class_id and status = 'active' and id <> new.id;
+    if v_active_count >= v_capacity then
       raise exception 'ظرفیت این کلاس تکمیل شده است.';
     end if;
   end if;
