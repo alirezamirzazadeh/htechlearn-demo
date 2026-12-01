@@ -99,6 +99,7 @@ declare
   v_signup_function boolean;
   v_student_code_index boolean;
   v_profiles_rls boolean;
+  v_profiles_policies boolean;
   v_admin_role_supported boolean;
   v_approved_status_supported boolean;
   v_private_bucket boolean;
@@ -202,6 +203,13 @@ begin
   ), false)
   into v_profiles_rls;
 
+  select count(*) = 2
+  into v_profiles_policies
+  from pg_policies
+  where schemaname = 'public'
+    and tablename = 'profiles'
+    and policyname in ('profiles_select_own_or_admin','profiles_admin_update');
+
   select coalesce(array_agg(required.table_name order by required.table_name), array[]::text[])
   into v_missing_tables
   from (values
@@ -235,6 +243,7 @@ begin
     and v_signup_function
     and v_student_code_index
     and v_profiles_rls
+    and v_profiles_policies
     and v_admin_role_supported
     and v_approved_status_supported
     and cardinality(v_missing_tables) = 0
@@ -249,6 +258,7 @@ begin
     'signup_function', v_signup_function,
     'student_code_unique_index', v_student_code_index,
     'profiles_rls', v_profiles_rls,
+    'profiles_policies', v_profiles_policies,
     'admin_role_supported', v_admin_role_supported,
     'approved_status_supported', v_approved_status_supported,
     'missing_lms_tables', to_jsonb(v_missing_tables),
