@@ -50,10 +50,15 @@
     '<label>' + label + '<input name="' + name + '" type="' + (type || 'text') + '" ' + (extra || '') + '></label>';
   const textarea = (label, name, extra) =>
     '<label>' + label + '<textarea name="' + name + '" ' + (extra || '') + '></textarea></label>';
-  const select = (label, name, options, extra) =>
-    '<label>' + label + '<select name="' + name + '" ' + (extra || '') + '>' +
-    options.map(o => '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>').join('') +
-    '</select></label>';
+  const select = (label, name, options, extra) => {
+    const attrs = extra || '';
+    const explicit = attrs.match(/value="([^"]*)"/);
+    const chosen = explicit ? explicit[1] : (attrs.includes('data-change=') ? selectedClassId : null);
+    return '<label>' + label + '<select name="' + name + '" ' + attrs + '>' +
+      options.map(o => '<option value="' + esc(o.value) + '"' +
+        (chosen !== null && String(chosen) === String(o.value) ? ' selected' : '') + '>' +
+        esc(o.label) + '</option>').join('') + '</select></label>';
+  };
   const empty = text => '<div class="lms-empty">' + esc(text) + '</div>';
   const card = (title, subtitle, body, actions) =>
     '<article class="lms-card"><div class="lms-card-head"><div><h3>' + esc(title) +
@@ -440,13 +445,19 @@
       const attempt = data.attempts.find(a => a.exam_id === e.id && a.student_id === profile.id);
       const qs = e.questions || [];
       const answers = attempt && attempt.answers ? attempt.answers : {};
+      const now = Date.now();
+      const isOpen = (!e.opens_at || now >= new Date(e.opens_at).getTime()) &&
+        (!e.closes_at || now <= new Date(e.closes_at).getTime());
       const form = attempt && attempt.score != null ? '<p>نمره: ' + fa(attempt.score) + ' از ' + fa(e.max_score) +
         '</p><p>' + esc(attempt.feedback || '') + '</p>' :
+        (!isOpen ? '<div class="lms-note">این آزمون در حال حاضر در بازه مجاز پاسخ‌گویی نیست.</div>' :
         formStart('submit-exam','lms-form') +
         '<input type="hidden" name="exam_id" value="' + esc(e.id) + '">' +
-        qs.map((q,i) => textarea('سؤال ' + fa(i+1) + ': ' + q.prompt,'answer_' + i,
-          'required data-question="' + i + '"')).join('') +
-        formEnd(attempt ? 'به‌روزرسانی پاسخ‌ها' : 'ارسال پاسخ آزمون');
+        qs.map((q,i) => '<label>سؤال ' + fa(i+1) + ': ' + esc(q.prompt) +
+          '<textarea name="answer_' + i + '" required>' +
+          esc(attempt && attempt.answers ? attempt.answers[q.id] || '' : '') +
+          '</textarea></label>').join('') +
+        formEnd(attempt ? 'به‌روزرسانی پاسخ‌ها' : 'ارسال پاسخ آزمون'));
       return card(e.title, dateTime(e.opens_at) + ' تا ' + dateTime(e.closes_at),
         '<p>' + esc(e.description || '') + '</p><p>حداکثر نمره: ' + fa(e.max_score) + '</p>' +
         (attempt ? statusTag(attempt.score == null ? 'پاسخ ثبت شده / در انتظار نمره' : 'ارزیابی شده',
