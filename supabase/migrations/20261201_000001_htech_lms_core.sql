@@ -376,6 +376,54 @@ create trigger htech_lms_exam_grade_guard
 before insert or update on public.exam_attempts
 for each row execute function public.htech_lms_protect_exam_grade();
 
+-- Validate class/session consistency and student membership.
+create or replace function public.htech_lms_validate_class_session()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $
+begin
+  if new.session_id is not null and not exists (
+    select 1 from public.sessions s
+    where s.id = new.session_id and s.class_id = new.class_id
+  ) then
+    raise exception 'جلسه انتخاب‌شده متعلق به این کلاس نیست.';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists htech_lms_material_session_guard on public.materials;
+create trigger htech_lms_material_session_guard
+before insert or update on public.materials
+for each row execute function public.htech_lms_validate_class_session();
+
+drop trigger if exists htech_lms_assignment_session_guard on public.assignments;
+create trigger htech_lms_assignment_session_guard
+before insert or update on public.assignments
+for each row execute function public.htech_lms_validate_class_session();
+
+create or replace function public.htech_lms_validate_enrollment()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $
+declare v_role text; v_approval text;
+begin
+  select role, approval_status into v_role, v_approval
+  from public.profiles where id = new.student_id;
+  if v_role is distinct from 'student' or v_approval is distinct from 'approved' then
+    raise exception 'فقط حساب دانشجویی تأییدشده می‌تواند به کلاس اضافه شود.';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists htech_lms_enrollment_guard on public.class_enrollments;
+create trigger htech_lms_enrollment_guard
+before insert or update on public.class_enrollments
+for each row execute function public.htech_lms_validate_enrollment();
+
 -- Updated-at helper.
 create or replace function public.htech_lms_touch_updated_at()
 returns trigger language plpgsql
@@ -650,10 +698,6 @@ for insert to authenticated with check (
   and public.htech_lms_can_message(class_id, recipient_id)
 );
 drop policy if exists htech_lms_messages_update on public.messages;
-create policy htech_lms_messages_update on public.messages
-for update to authenticated
-using (recipient_id = auth.uid())
-with check (recipient_id = auth.uid());
 
 -- Personal student tools.
 drop policy if exists htech_lms_notes_all on public.student_notes;
