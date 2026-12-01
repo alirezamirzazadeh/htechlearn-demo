@@ -325,16 +325,23 @@ begin
     raise exception 'نمره باید بین صفر و حداکثر نمره تکلیف باشد.';
   end if;
 
-  if tg_op = 'UPDATE'
-     and old.student_id = auth.uid()
-     and not public.htech_lms_is_staff()
-     and (
-       new.score is distinct from old.score
-       or new.feedback is distinct from old.feedback
-       or new.graded_at is distinct from old.graded_at
-       or new.graded_by is distinct from old.graded_by
-     ) then
-    raise exception 'دانشجو مجاز به تغییر نمره یا بازخورد نیست.';
+  if new.student_id = auth.uid() and not public.htech_lms_is_staff() then
+    if tg_op = 'INSERT' and (
+      new.score is not null or new.feedback is not null
+      or new.graded_at is not null or new.graded_by is not null
+      or new.status <> 'submitted'
+    ) then
+      raise exception 'دانشجو فقط مجاز به ارسال پاسخ است و نمی‌تواند نمره یا وضعیت ارزیابی را تعیین کند.';
+    end if;
+    if tg_op = 'UPDATE' and (
+      new.score is distinct from old.score
+      or new.feedback is distinct from old.feedback
+      or new.graded_at is distinct from old.graded_at
+      or new.graded_by is distinct from old.graded_by
+      or new.status <> 'submitted'
+    ) then
+      raise exception 'دانشجو مجاز به تغییر نمره، بازخورد یا وضعیت ارزیابی نیست.';
+    end if;
   end if;
   return new;
 end;
@@ -356,16 +363,21 @@ begin
   if new.score is not null and (new.score < 0 or new.score > coalesce(v_max, 0)) then
     raise exception 'نمره باید بین صفر و حداکثر نمره آزمون باشد.';
   end if;
-  if tg_op = 'UPDATE'
-     and old.student_id = auth.uid()
-     and not public.htech_lms_is_staff()
-     and (
-       new.score is distinct from old.score
-       or new.feedback is distinct from old.feedback
-       or new.graded_at is distinct from old.graded_at
-       or new.graded_by is distinct from old.graded_by
-     ) then
-    raise exception 'دانشجو مجاز به تغییر نمره یا بازخورد نیست.';
+  if new.student_id = auth.uid() and not public.htech_lms_is_staff() then
+    if tg_op = 'INSERT' and (
+      new.score is not null or new.feedback is not null
+      or new.graded_at is not null or new.graded_by is not null
+    ) then
+      raise exception 'دانشجو فقط مجاز به ارسال پاسخ آزمون است و نمی‌تواند نمره یا بازخورد تعیین کند.';
+    end if;
+    if tg_op = 'UPDATE' and (
+      new.score is distinct from old.score
+      or new.feedback is distinct from old.feedback
+      or new.graded_at is distinct from old.graded_at
+      or new.graded_by is distinct from old.graded_by
+    ) then
+      raise exception 'دانشجو مجاز به تغییر نمره یا بازخورد آزمون نیست.';
+    end if;
   end if;
   return new;
 end;
@@ -448,9 +460,9 @@ using (
   or exists (
     select 1 from public.class_enrollments e
     join public.classes c on c.id = e.class_id
-    where e.student_id = profiles.id
+    where e.student_id = auth.uid()
       and e.status = 'active'
-      and c.teacher_id = auth.uid()
+      and c.teacher_id = profiles.id
   )
 );
 
