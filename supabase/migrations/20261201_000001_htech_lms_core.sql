@@ -263,11 +263,25 @@ as $$
       or public.htech_lms_is_enrolled(p_class_id);
 $$;
 
+create or replace function public.htech_lms_exam_is_open(p_exam_id uuid)
+returns boolean
+language sql stable security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.exams e
+    where e.id = p_exam_id
+      and e.is_published = true
+      and (e.opens_at is null or now() >= e.opens_at)
+      and (e.closes_at is null or now() <= e.closes_at)
+  );
+$;
+
 create or replace function public.htech_lms_can_message(p_class_id uuid, p_recipient_id uuid)
 returns boolean
 language sql stable security definer
 set search_path = public
-as $$
+as $
   select exists (
     select 1 from public.classes c
     where c.id = p_class_id
@@ -546,8 +560,8 @@ for insert to authenticated with check (
 drop policy if exists htech_lms_submissions_student_update on public.assignment_submissions;
 create policy htech_lms_submissions_student_update on public.assignment_submissions
 for update to authenticated
-using (student_id = auth.uid() and score is null)
-with check (student_id = auth.uid() and score is null);
+using (student_id = auth.uid() and score is null and public.htech_lms_exam_is_open(exam_id))
+with check (student_id = auth.uid() and score is null and public.htech_lms_exam_is_open(exam_id));
 drop policy if exists htech_lms_submissions_teacher_update on public.assignment_submissions;
 create policy htech_lms_submissions_teacher_update on public.assignment_submissions
 for update to authenticated
@@ -591,7 +605,7 @@ for insert to authenticated with check (
   student_id = auth.uid()
   and exists (
     select 1 from public.exams e
-    where e.id = exam_id and e.is_published = true
+    where e.id = exam_id and public.htech_lms_exam_is_open(e.id)
       and public.htech_lms_is_enrolled(e.class_id)
   )
 );
