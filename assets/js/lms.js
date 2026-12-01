@@ -418,6 +418,26 @@
       (rows ? '<div class="lms-stack">' + rows + '</div>' : empty('هنوز پاسخی برای بررسی ارسال نشده است.'));
   }
 
+  function examAttemptsCards(exam) {
+    const attempts = data.attempts.filter(a => a.exam_id === exam.id);
+    if (!attempts.length) return empty('هنوز پاسخی برای این آزمون ارسال نشده است.');
+    return '<div class="lms-stack">' + attempts.map(a => {
+      const answers = a.answers || {};
+      const answerHtml = (exam.questions || []).map((q,i) =>
+        '<div class="lms-answer-block"><b>سؤال ' + fa(i+1) + ': ' + esc(q.prompt) +
+        '</b><p class="lms-preserve">' + esc(answers[q.id] || 'پاسخی ثبت نشده است.') +
+        '</p></div>').join('');
+      return card(studentName(a.student_id) + ' · ' + dateTime(a.submitted_at),
+        a.score == null ? 'در انتظار ارزیابی' : 'نمره ثبت شده: ' + fa(a.score),
+        answerHtml + formStart('grade-exam','lms-grid two') +
+        '<input type="hidden" name="attempt_id" value="' + esc(a.id) + '">' +
+        field('نمره از ' + fa(exam.max_score),'score','number',
+          'required min="0" max="' + esc(exam.max_score) + '" step="0.25" value="' + esc(a.score == null ? '' : a.score) + '"') +
+        textarea('بازخورد استاد','feedback','') +
+        '<div class="lms-form-actions">' + formEnd('ثبت ارزیابی آزمون') + '</div></form>');
+    }).join('') + '</div>';
+  }
+
   function examsPage() {
     if (isStaff()) {
       const list = data.exams.map(e => card(e.title, classTitle(byId(data.classes,e.class_id) || {}) +
@@ -426,7 +446,8 @@
         ' · حداکثر نمره: ' + fa(e.max_score) + '</p><div class="lms-card-actions">' +
         statusTag(e.is_published ? 'منتشر شده' : 'پیش‌نویس',e.is_published ? 'green' : 'amber') +
         actionBtn(e.is_published ? 'لغو انتشار' : 'انتشار','toggle-exam',e.id,'primary') +
-        '</div>')).join('');
+        '</div><div class="lms-section"><h3>پاسخ‌های دانشجویان</h3>' +
+        examAttemptsCards(e) + '</div>')).join('');
       return heading('آزمون‌ها','سؤال‌های تشریحی تعریف کنید؛ دانشجو پاسخ می‌دهد و نمره نهایی توسط استاد ثبت می‌شود.') +
         card('ایجاد آزمون','هر خط از کادر سؤال‌ها یک سؤال مستقل خواهد بود.',
           formStart('create-exam','lms-grid two') +
