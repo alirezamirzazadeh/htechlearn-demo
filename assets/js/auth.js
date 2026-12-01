@@ -11,8 +11,8 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    .auth-shell{min-height:100vh;display:grid;grid-template-columns:minmax(280px,42%) 1fr;background:#f3f6fb;color:#17283f;font-family:Tahoma,Arial,sans-serif}
-    .auth-aside{padding:56px clamp(24px,5vw,76px);background:linear-gradient(145deg,#10243e,#1c3b61);color:#fff;display:flex;flex-direction:column;justify-content:space-between}
+    .auth-shell{min-height:100vh;display:grid;grid-template-columns:minmax(280px,42%) 1fr;background:#f3f6fb;color:#17283f;font-family:Vazirmatn,Tahoma,Arial,sans-serif}
+    .auth-aside{padding:56px clamp(24px,5vw,76px);background:linear-gradient(145deg,#10243e,#1c3b61);color:#fff;display:flex;flex-direction:column;justify-content:space-between;border-left:4px solid #c9a45c}
     .auth-brand{font-size:24px;font-weight:800;letter-spacing:.2px}.auth-brand small{display:block;font-size:11px;font-weight:400;opacity:.7;margin-top:7px;letter-spacing:1px}
     .auth-aside h1{font-size:clamp(28px,3vw,42px);line-height:1.7;margin:38px 0 12px}.auth-aside p{line-height:2;color:#d6e2f2;max-width:440px}
     .auth-aside .auth-foot{font-size:12px;color:#c0cfe2}
@@ -24,7 +24,7 @@
     .auth-form label{display:block;font-size:12px;font-weight:700;margin:14px 0 7px}
     .auth-form input{width:100%;box-sizing:border-box;border:1px solid #d6dfeb;border-radius:10px;padding:13px 14px;font:inherit;font-size:14px;outline:none;background:#fff;color:#17283f}
     .auth-form input:focus{border-color:#4775b8;box-shadow:0 0 0 3px #4775b81a}
-    .auth-btn{width:100%;background:#173b65;color:#fff;font-weight:700;margin-top:20px}.auth-btn:disabled{opacity:.55;cursor:wait}
+    .auth-btn{width:100%;background:#173b65;color:#fff;font-weight:700;margin-top:20px;border:1px solid #c9a45c}.auth-btn:disabled{opacity:.55;cursor:wait}
     .auth-msg{padding:12px 14px;border-radius:10px;background:#eff6ff;color:#254c78;font-size:13px;line-height:1.9;margin:14px 0}
     .auth-error{background:#fff1f0;color:#9c2f29}.auth-success{background:#edf8f1;color:#21633b}
     .auth-note{font-size:11px;color:#718096;line-height:1.9;margin-top:18px}
@@ -92,7 +92,8 @@
 
   async function submitAuth(event) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const email = String(form.get('email') || '').trim().toLowerCase();
     const password = String(form.get('password') || '');
     const button = document.getElementById('auth-submit');
@@ -117,7 +118,7 @@
           await loadProfile(data.user);
         } else {
           feedback.innerHTML = message('ثبت‌نام انجام شد. لینک تأیید به ایمیل شما ارسال شده است. پس از تأیید ایمیل، از همین صفحه وارد شوید. حساب تا تأیید استاد فعال نخواهد شد.','auth-success');
-          event.currentTarget.reset();
+          formElement.reset();
         }
       } else {
         const { data, error } = await client.auth.signInWithPassword({ email, password });
@@ -211,23 +212,16 @@
   }
 
   function launchApp(profile) {
-    // Do not expose demo student records as if they belonged to a real authenticated user.
-    // Student learning data will be connected to Supabase in a separate implementation step.
-    if (profile.role === 'student') {
-      frame(`
-        <section class="auth-card">
-          <span class="auth-eyebrow">حساب تأییدشده</span>
-          <h2>خوش آمدید، ${esc(profile.full_name || 'دانشجو')}</h2>
-          ${message('ورود و تأیید حساب شما با موفقیت انجام شد. اتصال کلاس‌ها، منابع، تکالیف و اطلاعات اختصاصی دانشجو به پایگاه داده در مرحله بعدی توسعه انجام می‌شود.','auth-success')}
-          <p class="auth-muted">کد دانشجویی: ${esc(profile.student_code || 'ثبت نشده')}<br>وضعیت حساب: تأییدشده</p>
-          <button class="auth-btn" id="student-signout">خروج از حساب</button>
-        </section>`);
-      document.getElementById('student-signout').onclick = signOut;
+    document.querySelector('.auth-logout')?.remove();
+    document.getElementById('prototype-data-notice')?.remove();
+    if (window.HTechLMS && typeof window.HTechLMS.mount === 'function') {
+      window.HTechLMS.mount(profile, client);
       return;
     }
-    if (typeof window.enter === 'function') window.enter('teacher');
-    addLogout();
-    addPrototypeNotice();
+    frame('<section class="auth-card"><h2>بخش آموزشی بارگذاری نشد</h2>' +
+      message('فایل رابط سامانه آموزشی در دسترس نیست. صفحه را تازه‌سازی کنید.','auth-error') +
+      '<button class="auth-btn" id="retry-lms">تلاش مجدد</button></section>');
+    document.getElementById('retry-lms').onclick = () => location.reload();
   }
 
   function addPrototypeNotice() {
