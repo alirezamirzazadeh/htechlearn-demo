@@ -232,16 +232,6 @@
     document.getElementById('retry-lms').onclick = () => location.reload();
   }
 
-  function addPrototypeNotice() {
-    document.getElementById('prototype-data-notice')?.remove();
-    const notice = document.createElement('div');
-    notice.id = 'prototype-data-notice';
-    notice.dir = 'rtl';
-    notice.style.cssText = 'position:fixed;z-index:9998;top:12px;right:50%;transform:translateX(50%);max-width:min(720px,calc(100vw - 32px));padding:10px 16px;border-radius:10px;background:#fff4d6;color:#654b12;border:1px solid #ead18a;font:12px/1.8 Tahoma,Arial,sans-serif;box-shadow:0 5px 20px #142b4820';
-    notice.textContent = 'احراز هویت و تأیید حساب به Supabase متصل است؛ داده‌های کلاس، تکلیف و منابع در این مرحله هنوز نمایشی و محلی هستند.';
-    document.body.appendChild(notice);
-  }
-
   async function adminPanel() {
     frame(`
       <section class="auth-card auth-admin">
@@ -295,15 +285,6 @@
     document.getElementById('prototype-data-notice')?.remove();
     mode = 'login';
     authForm();
-  }
-
-  function addLogout() {
-    document.querySelector('.auth-logout')?.remove();
-    const button = document.createElement('button');
-    button.className = 'auth-logout';
-    button.textContent = 'خروج از حساب';
-    button.onclick = signOut;
-    document.body.appendChild(button);
   }
 
   async function init() {
