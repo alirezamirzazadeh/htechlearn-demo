@@ -52,6 +52,44 @@
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   }[c]));
   const message = (text, type='') => `<div class="auth-msg ${type}">${esc(text)}</div>`;
+  const normalizeDigits = value => String(value ?? '')
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  const normalizeStudentCode = value => normalizeDigits(value).trim();
+  const normalizeIranPhone = value => {
+    let phone = normalizeDigits(value).replace(/[^\d+]/g, '');
+    if (phone.startsWith('+98')) phone = '0' + phone.slice(3);
+    else if (phone.startsWith('0098')) phone = '0' + phone.slice(4);
+    else if (phone.startsWith('98') && phone.length === 12) phone = '0' + phone.slice(2);
+    else if (/^9\d{9}$/.test(phone)) phone = '0' + phone;
+    return /^09\d{9}$/.test(phone) ? phone : '';
+  };
+  const friendlyAuthError = error => {
+    const raw = String(error?.message || error || '');
+    const lower = raw.toLowerCase();
+    if (lower.includes('user already registered') || lower.includes('already been registered') || lower.includes('user_already_exists')) {
+      return 'این ایمیل قبلاً ثبت‌نام شده است. از بخش ورود یا بازیابی رمز عبور استفاده کنید.';
+    }
+    if (raw.includes('STUDENT_CODE_ALREADY_EXISTS') || error?.code === '23505' || lower.includes('database error saving new user')) {
+      return 'ثبت‌نام در پایگاه داده تکمیل نشد. ممکن است کد دانشجویی قبلاً ثبت شده باشد. کد را بررسی کنید؛ اگر مشکل ادامه داشت، با مدیر سامانه تماس بگیرید و با ایمیل دیگری ثبت‌نام نکنید.';
+    }
+    if (lower.includes('email not confirmed')) {
+      return 'ایمیل حساب هنوز تأیید نشده است. لینک ارسال‌شده به ایمیل را باز کنید یا درخواست ارسال مجدد بدهید.';
+    }
+    if (lower.includes('invalid login credentials')) {
+      return 'ایمیل یا رمز عبور صحیح نیست. اطلاعات را بررسی کنید یا رمز عبور را بازیابی کنید.';
+    }
+    if (lower.includes('email rate limit exceeded') || lower.includes('rate limit')) {
+      return 'تعداد درخواست‌های ارسال ایمیل از حد مجاز بیشتر شده است. کمی بعد دوباره تلاش کنید.';
+    }
+    if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('fetch')) {
+      return 'ارتباط با سرور برقرار نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.';
+    }
+    if (lower.includes('password should be at least') || lower.includes('password is too short')) {
+      return 'رمز عبور باید حداقل ۸ کاراکتر داشته باشد.';
+    }
+    return raw || 'عملیات انجام نشد. چند لحظه بعد دوباره تلاش کنید.';
+  };
 
   function frame(content) {
     root.innerHTML = `
@@ -81,8 +119,8 @@
         <form class="auth-form" id="auth-form">
           ${signup ? `
             <label for="full_name">نام و نام خانوادگی</label><input id="full_name" name="full_name" required maxlength="120" autocomplete="name">
-            <label for="student_code">کد دانشجویی</label><input id="student_code" name="student_code" required maxlength="40">
-            <label for="phone">شماره همراه</label><input id="phone" name="phone" type="tel" required pattern="09[0-9]{9}" maxlength="11" inputmode="numeric" placeholder="09xxxxxxxxx">
+            <label for="student_code">کد دانشجویی</label><input id="student_code" name="student_code" required maxlength="40" autocomplete="off">
+            <label for="phone">شماره همراه</label><input id="phone" name="phone" type="tel" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxxx یا +989xxxxxxxxx">
           ` : ''}
           <label for="email">ایمیل</label><input id="email" name="email" type="email" required autocomplete="email">
           <label for="password">رمز عبور</label><input id="password" name="password" type="password" required minlength="8" autocomplete="${signup?'new-password':'current-password'}">
@@ -94,8 +132,50 @@
     document.getElementById('tab-login').onclick = () => { mode='login'; authForm(); };
     document.getElementById('tab-signup').onclick = () => { mode='signup'; authForm(); };
     document.getElementById('auth-form').onsubmit = submitAuth;
+    const codeInput = document.getElementById('student_code');
+    if (codeInput) codeInput.addEventListener('input', () => {
+      codeInput.value = normalizeDigits(codeInput.value);
+    });
+    const phoneInput = document.getElementById('phone');
+    if (phoneInput) {
+      phoneInput.addEventListener('input', () => {
+        phoneInput.value = normalizeDigits(phoneInput.value).replace(/[^0-9+]/g, '');
+      });
+      phoneInput.addEventListener('blur', () => {
+        const normalized = normalizeIranPhone(phoneInput.value);
+        if (normalized) phoneInput.value = normalized;
+      });
+    }
     const forgot = document.getElementById('forgot-password');
     if (forgot) forgot.onclick = () => recoveryRequest(document.getElementById('email').value);
+  }
+
+  async function resendSignupConfirmation(email) {
+    const feedback = document.getElementById('auth-feedback');
+    const button = document.getElementById('resend-confirmation');
+    if (!email || !feedback) return;
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'در حال ارسال…';
+    }
+    try {
+      const { error } = await client.auth.resend({
+        type: 'signup',
+        email,
+        options: { emailRedirectTo: SITE_URL }
+      });
+      if (error) throw error;
+      feedback.innerHTML = message('درخواست ارسال مجدد ثبت شد. صندوق ورودی و پوشه هرزنامه را بررسی کنید.','auth-success') +
+        '<button type="button" class="register-link" id="resend-confirmation">ارسال مجدد لینک تأیید</button>';
+      document.getElementById('resend-confirmation').onclick = () => resendSignupConfirmation(email);
+    } catch (error) {
+      feedback.innerHTML = message(friendlyAuthError(error),'auth-error') +
+        '<button type="button" class="register-link" id="resend-confirmation">تلاش مجدد برای ارسال ایمیل</button>';
+      document.getElementById('resend-confirmation').onclick = () => resendSignupConfirmation(email);
+    } finally {
+      const current = document.getElementById('resend-confirmation');
+      if (current) current.disabled = false;
+    }
   }
 
   async function submitAuth(event) {
@@ -104,16 +184,22 @@
     const form = new FormData(formElement);
     const email = String(form.get('email') || '').trim().toLowerCase();
     const password = String(form.get('password') || '');
-    const button = document.getElementById('auth-submit');
     const feedback = document.getElementById('auth-feedback');
+    const button = document.getElementById('auth-submit');
+    if (!button || !feedback) return;
     button.disabled = true;
     button.textContent = 'لطفاً صبر کنید…';
     feedback.innerHTML = '';
     try {
       if (mode === 'signup') {
         const fullName = String(form.get('full_name') || '').trim();
-        const studentCode = String(form.get('student_code') || '').trim();
-        const phone = String(form.get('phone') || '').trim();
+        const studentCode = normalizeStudentCode(form.get('student_code'));
+        const phone = normalizeIranPhone(form.get('phone'));
+        if (fullName.length < 3) throw new Error('نام و نام خانوادگی را کامل وارد کنید.');
+        if (!studentCode) throw new Error('کد دانشجویی را وارد کنید.');
+        if (!phone) throw new Error('شماره همراه معتبر نیست. شماره را به شکل 09123456789 یا +989123456789 وارد کنید.');
+        if (!email) throw new Error('ایمیل معتبر وارد کنید.');
+        if (password.length < 8) throw new Error('رمز عبور باید حداقل ۸ کاراکتر داشته باشد.');
         const { data, error } = await client.auth.signUp({
           email, password,
           options: {
@@ -122,10 +208,16 @@
           }
         });
         if (error) throw error;
+        if (data.user?.identities && data.user.identities.length === 0) {
+          feedback.innerHTML = message('این ایمیل قبلاً ثبت‌نام شده است. از بخش ورود یا بازیابی رمز عبور استفاده کنید.','auth-error');
+          return;
+        }
         if (data.session) {
           await loadProfile(data.user);
         } else {
-          feedback.innerHTML = message('ثبت‌نام انجام شد. لینک تأیید به ایمیل شما ارسال شده است. پس از تأیید ایمیل، از همین صفحه وارد شوید. حساب تا تأیید استاد فعال نخواهد شد.','auth-success');
+          feedback.innerHTML = message('درخواست ثبت‌نام پذیرفته شد. لینک تأیید به ایمیل شما ارسال شده است. پس از بازکردن لینک، از همین صفحه وارد شوید. حساب پس از تأیید مدیر سامانه فعال می‌شود.','auth-success') +
+            '<button type="button" class="register-link" id="resend-confirmation">ارسال مجدد لینک تأیید</button>';
+          document.getElementById('resend-confirmation').onclick = () => resendSignupConfirmation(email);
           formElement.reset();
         }
       } else {
@@ -134,11 +226,12 @@
         await loadProfile(data.user);
       }
     } catch (error) {
-      feedback.innerHTML = message(error.message || 'عملیات انجام نشد. دوباره تلاش کنید.','auth-error');
+      feedback.innerHTML = message(friendlyAuthError(error),'auth-error');
     } finally {
-      if (document.getElementById('auth-submit')) {
-        button.disabled = false;
-        button.textContent = mode === 'signup' ? 'ثبت‌نام و ارسال ایمیل تأیید' : 'ورود';
+      const currentButton = document.getElementById('auth-submit');
+      if (currentButton) {
+        currentButton.disabled = false;
+        currentButton.textContent = mode === 'signup' ? 'ثبت‌نام و ارسال ایمیل تأیید' : 'ورود';
       }
     }
   }
@@ -206,7 +299,7 @@
     }
     currentProfile = profile;
     if (profile.approval_status !== 'approved') {
-      frame(`<section class="auth-card"><h2>درخواست شما ثبت شده است</h2>${message(profile.approval_status === 'rejected' ? 'درخواست عضویت شما تأیید نشده است. برای پیگیری با استاد تماس بگیرید.' : 'ایمیل شما تأیید شده است؛ حساب در انتظار بررسی و تأیید استاد است. پس از تأیید می‌توانید وارد سامانه شوید.','auth-success')}<p class="auth-muted">نام: ${esc(profile.full_name || user.email)}<br>وضعیت: ${esc(profile.approval_status || 'pending')}</p><button class="auth-btn" id="signout-pending">خروج</button></section>`);
+      frame(`<section class="auth-card"><h2>درخواست شما ثبت شده است</h2>${message(profile.approval_status === 'rejected' ? 'درخواست عضویت شما تأیید نشده است. برای پیگیری با استاد تماس بگیرید.' : 'درخواست عضویت شما ثبت شده و در انتظار بررسی مدیر سامانه است. پس از تأیید می‌توانید وارد سامانه شوید.','auth-success')}<p class="auth-muted">نام: ${esc(profile.full_name || user.email)}<br>وضعیت: ${esc(profile.approval_status || 'pending')}</p><button class="auth-btn" id="signout-pending">خروج</button></section>`);
       document.getElementById('signout-pending').onclick = signOut;
       return;
     }
@@ -267,7 +360,7 @@
 
   async function reviewProfile(id, status) {
     const { error } = await client.from('profiles')
-      .update({approval_status:status,reviewed_at:new Date().toISOString()})
+      .update({approval_status:status,reviewed_at:new Date().toISOString(),reviewed_by:currentProfile?.id || null})
       .eq('id',id);
     if (error) {
       const host = document.getElementById('pending-list');
@@ -288,48 +381,72 @@
   }
 
   async function init() {
-    if (!window.supabase?.createClient) {
-      frame(`<section class="auth-card"><h2>کتابخانه احراز هویت بارگذاری نشد</h2>${message('اتصال CDN ناموفق است. اتصال اینترنت یا دسترسی به jsDelivr را بررسی کنید.','auth-error')}</section>`);
-      return;
-    }
-    const callback = new URLSearchParams(location.hash.slice(1));
-    const incomingType = callback.get('type');
-    const callbackError = callback.get('error') || new URLSearchParams(location.search).get('error');
-    const wantsPassword = incomingType === 'recovery' || incomingType === 'invite';
-    client = window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
-      auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
-    });
-    client.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY' && session?.user) {
-        passwordSetup = true;
-        setTimeout(() => { if (passwordSetup && !document.getElementById('setup-form')) showPasswordSetup(); }, 0);
+    try {
+      if (!window.supabase?.createClient) {
+        frame('<section class="auth-card"><h2>کتابخانه احراز هویت بارگذاری نشد</h2>' +
+          message('اتصال به کتابخانه Supabase برقرار نشد. اتصال اینترنت یا دسترسی به jsDelivr را بررسی کنید.','auth-error') +
+          '<button type="button" class="auth-btn" id="retry-auth">تلاش مجدد</button></section>');
+        document.getElementById('retry-auth').onclick = () => location.reload();
+        return;
       }
-      if (event === 'SIGNED_OUT') {
-        currentProfile = null;
-        passwordSetup = false;
-        document.querySelector('.auth-logout')?.remove();
-        document.getElementById('prototype-data-notice')?.remove();
+      const callback = new URLSearchParams(location.hash.slice(1));
+      const incomingType = callback.get('type');
+      const callbackError = callback.get('error') || new URLSearchParams(location.search).get('error');
+      const wantsPassword = incomingType === 'recovery' || incomingType === 'invite';
+      client = window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
+        auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+      });
+      client.auth.onAuthStateChange((event, session) => {
+        if (event === 'PASSWORD_RECOVERY' && session?.user) {
+          passwordSetup = true;
+          setTimeout(() => { if (passwordSetup && !document.getElementById('setup-form')) showPasswordSetup(); }, 0);
+        }
+        if (event === 'SIGNED_OUT') {
+          currentProfile = null;
+          passwordSetup = false;
+          document.querySelector('.auth-logout')?.remove();
+          document.getElementById('prototype-data-notice')?.remove();
+          mode = 'login';
+          authForm();
+        }
+      });
+      const { data, error } = await client.auth.getSession();
+      if (callbackError) {
+        history.replaceState(null,'',location.pathname);
+        mode = 'login';
+        authForm();
+        document.getElementById('auth-feedback').innerHTML = message(
+          'لینک تأیید یا ورود معتبر نیست یا منقضی شده است. دوباره لینک تأیید یا بازیابی رمز درخواست کنید.','auth-error');
+        return;
+      }
+      if (error) {
+        mode = 'login';
+        authForm();
+        document.getElementById('auth-feedback').innerHTML = message(friendlyAuthError(error),'auth-error');
+        return;
+      }
+      if (wantsPassword && !data.session?.user) {
+        history.replaceState(null,'',location.pathname);
+        recoveryRequest();
+        document.getElementById('recovery-feedback').innerHTML = message('لینک بازیابی معتبر نیست یا منقضی شده است. لینک جدید درخواست کنید.','auth-error');
+        return;
+      }
+      if (data.session?.user) {
+        if (wantsPassword || passwordSetup) {
+          history.replaceState(null,'',location.pathname);
+          showPasswordSetup();
+        } else {
+          await loadProfile(data.session.user);
+        }
+      } else {
         mode = 'login';
         authForm();
       }
-    });
-    const { data, error } = await client.auth.getSession();
-    if (error || callbackError || (wantsPassword && !data.session?.user)) {
-      history.replaceState(null,'',location.pathname);
-      recoveryRequest();
-      document.getElementById('recovery-feedback').innerHTML = message('لینک ورود یا بازیابی معتبر نیست یا منقضی شده است. لینک جدید درخواست کنید.','auth-error');
-      return;
-    }
-    if (data.session?.user) {
-      if (wantsPassword || passwordSetup) {
-        history.replaceState(null,'',location.pathname);
-        showPasswordSetup();
-      } else {
-        await loadProfile(data.session.user);
-      }
-    } else {
-      mode = 'login';
-      authForm();
+    } catch (error) {
+      frame('<section class="auth-card"><h2>اتصال سامانه با مشکل روبه‌رو شد</h2>' +
+        message(friendlyAuthError(error),'auth-error') +
+        '<button type="button" class="auth-btn" id="retry-auth">تلاش مجدد</button></section>');
+      document.getElementById('retry-auth').onclick = () => location.reload();
     }
   }
 
