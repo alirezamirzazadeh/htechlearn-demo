@@ -1,0 +1,268 @@
+/* HTech Learn — Supabase authentication gate
+ * Public client configuration only. Never place service_role keys in this file.
+ */
+(() => {
+  'use strict';
+
+  const SUPABASE_URL = 'https://pgajxfhnlszhqbejpokt.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_LzzzmX9RniOxYUi3KXC9jQ_1411Dx99';
+  const SITE_URL = 'https://alirezamirzazadeh.github.io/htechlearn-demo/';
+  const root = document.getElementById('app');
+
+  const style = document.createElement('style');
+  style.textContent = `
+    .auth-shell{min-height:100vh;display:grid;grid-template-columns:minmax(280px,42%) 1fr;background:#f3f6fb;color:#17283f;font-family:Tahoma,Arial,sans-serif}
+    .auth-aside{padding:56px clamp(24px,5vw,76px);background:linear-gradient(145deg,#10243e,#1c3b61);color:#fff;display:flex;flex-direction:column;justify-content:space-between}
+    .auth-brand{font-size:24px;font-weight:800;letter-spacing:.2px}.auth-brand small{display:block;font-size:11px;font-weight:400;opacity:.7;margin-top:7px;letter-spacing:1px}
+    .auth-aside h1{font-size:clamp(28px,3vw,42px);line-height:1.7;margin:38px 0 12px}.auth-aside p{line-height:2;color:#d6e2f2;max-width:440px}
+    .auth-aside .auth-foot{font-size:12px;color:#c0cfe2}
+    .auth-main{display:grid;place-items:center;padding:32px 20px}.auth-card{width:min(100%,510px);background:#fff;border:1px solid #e2e8f0;border-radius:22px;padding:clamp(24px,4vw,42px);box-shadow:0 20px 60px #142b4812}
+    .auth-eyebrow{font-size:12px;color:#55708e;font-weight:700}.auth-card h2{font-size:25px;margin:10px 0}.auth-muted{color:#718096;line-height:1.9;font-size:13px}
+    .auth-tabs{display:flex;gap:8px;background:#f1f5f9;padding:5px;border-radius:12px;margin:24px 0}
+    .auth-tabs button,.auth-btn{border:0;border-radius:10px;padding:12px 16px;font:inherit;cursor:pointer}
+    .auth-tabs button{flex:1;background:transparent;color:#53657a}.auth-tabs button.active{background:#fff;color:#17365a;box-shadow:0 2px 8px #12243e12;font-weight:700}
+    .auth-form label{display:block;font-size:12px;font-weight:700;margin:14px 0 7px}
+    .auth-form input{width:100%;box-sizing:border-box;border:1px solid #d6dfeb;border-radius:10px;padding:13px 14px;font:inherit;font-size:14px;outline:none;background:#fff;color:#17283f}
+    .auth-form input:focus{border-color:#4775b8;box-shadow:0 0 0 3px #4775b81a}
+    .auth-btn{width:100%;background:#173b65;color:#fff;font-weight:700;margin-top:20px}.auth-btn:disabled{opacity:.55;cursor:wait}
+    .auth-msg{padding:12px 14px;border-radius:10px;background:#eff6ff;color:#254c78;font-size:13px;line-height:1.9;margin:14px 0}
+    .auth-error{background:#fff1f0;color:#9c2f29}.auth-success{background:#edf8f1;color:#21633b}
+    .auth-note{font-size:11px;color:#718096;line-height:1.9;margin-top:18px}
+    .auth-admin{width:min(100%,900px)}.auth-table{width:100%;border-collapse:collapse;margin-top:20px;font-size:13px}.auth-table th,.auth-table td{padding:12px;border-bottom:1px solid #e8edf3;text-align:right}
+    .auth-actions{display:flex;gap:8px;flex-wrap:wrap}.auth-actions button{border:0;border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit}.auth-approve{background:#e8f6ed;color:#20643b}.auth-reject{background:#fff0ef;color:#9b302a}
+    .auth-logout{position:fixed;z-index:9999;left:18px;bottom:18px;border:0;border-radius:12px;background:#173b65;color:white;padding:11px 16px;font:inherit;cursor:pointer;box-shadow:0 6px 22px #142b4830}
+    @media(max-width:760px){.auth-shell{grid-template-columns:1fr}.auth-aside{padding:24px;min-height:190px}.auth-aside h1{font-size:25px;margin:20px 0 0}.auth-aside p,.auth-aside .auth-foot{display:none}.auth-main{padding:20px 14px}.auth-card{padding:24px 18px}}
+  `;
+  document.head.appendChild(style);
+
+  let client = null;
+  let currentProfile = null;
+  let mode = 'login';
+
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+  const message = (text, type='') => `<div class="auth-msg ${type}">${esc(text)}</div>`;
+
+  function frame(content) {
+    root.innerHTML = `
+      <div class="auth-shell" dir="rtl">
+        <aside class="auth-aside">
+          <div class="auth-brand">HTech Learn<small>LEARNING MANAGEMENT SYSTEM</small></div>
+          <div><h1>آموزش، منظم‌تر.<br>یادگیری، ماندگارتر.</h1>
+            <p>محیط یکپارچه مدیریت کلاس‌ها، منابع آموزشی و ارتباط استاد و دانشجو.</p></div>
+          <div class="auth-foot">طراحی و توسعه: H Tech</div>
+        </aside>
+        <main class="auth-main">${content}</main>
+      </div>`;
+  }
+
+  function authForm() {
+    const signup = mode === 'signup';
+    frame(`
+      <section class="auth-card">
+        <span class="auth-eyebrow">سامانه آموزشی دکتر علیرضا میرزازاده</span>
+        <h2>${signup ? 'ایجاد حساب دانشجویی' : 'ورود به حساب کاربری'}</h2>
+        <p class="auth-muted">${signup ? 'اطلاعات خود را وارد کنید. حساب پس از تأیید ایمیل و بررسی استاد فعال می‌شود.' : 'برای ورود، ایمیل و رمز عبور حساب خود را وارد کنید.'}</p>
+        <div class="auth-tabs">
+          <button type="button" class="${!signup?'active':''}" id="tab-login">ورود</button>
+          <button type="button" class="${signup?'active':''}" id="tab-signup">ثبت‌نام دانشجو</button>
+        </div>
+        <div id="auth-feedback"></div>
+        <form class="auth-form" id="auth-form">
+          ${signup ? `
+            <label for="full_name">نام و نام خانوادگی</label><input id="full_name" name="full_name" required maxlength="120" autocomplete="name">
+            <label for="student_code">کد دانشجویی</label><input id="student_code" name="student_code" required maxlength="40">
+            <label for="phone">شماره همراه</label><input id="phone" name="phone" type="tel" required pattern="09[0-9]{9}" maxlength="11" inputmode="numeric" placeholder="09xxxxxxxxx">
+          ` : ''}
+          <label for="email">ایمیل</label><input id="email" name="email" type="email" required autocomplete="email">
+          <label for="password">رمز عبور</label><input id="password" name="password" type="password" required minlength="8" autocomplete="${signup?'new-password':'current-password'}">
+          <button class="auth-btn" id="auth-submit" type="submit">${signup?'ثبت‌نام و ارسال ایمیل تأیید':'ورود'}</button>
+        </form>
+        <p class="auth-note">اطلاعات حساب در سرویس احراز هویت Supabase نگهداری می‌شود. رمز عبور هرگز در کد سایت ذخیره نمی‌شود.</p>
+      </section>`);
+    document.getElementById('tab-login').onclick = () => { mode='login'; authForm(); };
+    document.getElementById('tab-signup').onclick = () => { mode='signup'; authForm(); };
+    document.getElementById('auth-form').onsubmit = submitAuth;
+  }
+
+  async function submitAuth(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get('email') || '').trim().toLowerCase();
+    const password = String(form.get('password') || '');
+    const button = document.getElementById('auth-submit');
+    const feedback = document.getElementById('auth-feedback');
+    button.disabled = true;
+    button.textContent = 'لطفاً صبر کنید…';
+    feedback.innerHTML = '';
+    try {
+      if (mode === 'signup') {
+        const fullName = String(form.get('full_name') || '').trim();
+        const studentCode = String(form.get('student_code') || '').trim();
+        const phone = String(form.get('phone') || '').trim();
+        const { data, error } = await client.auth.signUp({
+          email, password,
+          options: {
+            emailRedirectTo: SITE_URL,
+            data: { full_name: fullName, student_code: studentCode, phone }
+          }
+        });
+        if (error) throw error;
+        if (data.session) {
+          await loadProfile(data.user);
+        } else {
+          feedback.innerHTML = message('ثبت‌نام انجام شد. لینک تأیید به ایمیل شما ارسال شده است. پس از تأیید ایمیل، از همین صفحه وارد شوید. حساب تا تأیید استاد فعال نخواهد شد.','auth-success');
+          event.currentTarget.reset();
+        }
+      } else {
+        const { data, error } = await client.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        await loadProfile(data.user);
+      }
+    } catch (error) {
+      feedback.innerHTML = message(error.message || 'عملیات انجام نشد. دوباره تلاش کنید.','auth-error');
+    } finally {
+      if (document.getElementById('auth-submit')) {
+        button.disabled = false;
+        button.textContent = mode === 'signup' ? 'ثبت‌نام و ارسال ایمیل تأیید' : 'ورود';
+      }
+    }
+  }
+
+  async function loadProfile(user) {
+    frame(`<section class="auth-card"><h2>در حال بررسی حساب…</h2><p class="auth-muted">وضعیت عضویت شما از پایگاه داده خوانده می‌شود.</p></section>`);
+    const { data: profile, error } = await client.from('profiles')
+      .select('id,full_name,phone,student_code,role,approval_status')
+      .eq('id', user.id).single();
+    if (error || !profile) {
+      await client.auth.signOut();
+      frame(`<section class="auth-card"><h2>پروفایل حساب پیدا نشد</h2>${message('ورود انجام شد اما پروفایل متناظر در جدول profiles پیدا نشد. باید Trigger ساخت پروفایل در Supabase بررسی شود.','auth-error')}<button class="auth-btn" id="back-login">بازگشت به ورود</button></section>`);
+      document.getElementById('back-login').onclick = authForm;
+      return;
+    }
+    currentProfile = profile;
+    if (profile.approval_status !== 'approved') {
+      frame(`<section class="auth-card"><h2>درخواست شما ثبت شده است</h2>${message(profile.approval_status === 'rejected' ? 'درخواست عضویت شما تأیید نشده است. برای پیگیری با استاد تماس بگیرید.' : 'ایمیل شما تأیید شده است؛ حساب در انتظار بررسی و تأیید استاد است. پس از تأیید می‌توانید وارد سامانه شوید.','auth-success')}<p class="auth-muted">نام: ${esc(profile.full_name || user.email)}<br>وضعیت: ${esc(profile.approval_status || 'pending')}</p><button class="auth-btn" id="signout-pending">خروج</button></section>`);
+      document.getElementById('signout-pending').onclick = signOut;
+      return;
+    }
+    if (!['admin','teacher','student'].includes(profile.role)) {
+      await client.auth.signOut();
+      authForm();
+      return;
+    }
+    if (profile.role === 'admin') return adminPanel();
+    launchApp(profile);
+  }
+
+  function launchApp(profile) {
+    const localUserId = profile.id;
+    if (Array.isArray(window.db?.users) && !window.db.users.some(u => u.id === localUserId)) {
+      window.db.users.push({id:localUserId,name:profile.full_name || 'دانشجو',code:profile.student_code || '',role:profile.role,status:'active'});
+    }
+    if (profile.role === 'student') {
+      if (typeof window.enterStudent === 'function') window.enterStudent(localUserId);
+      else if (typeof window.enter === 'function') window.enter('student');
+    } else {
+      window.enter(profile.role === 'admin' ? 'admin' : 'teacher');
+    }
+    addLogout();
+  }
+
+  async function adminPanel() {
+    frame(`
+      <section class="auth-card auth-admin">
+        <span class="auth-eyebrow">مدیریت عضویت‌ها</span><h2>درخواست‌های ثبت‌نام دانشجویان</h2>
+        <p class="auth-muted">حساب‌های جدید پس از تأیید ایمیل در این فهرست نمایش داده می‌شوند. تأیید این بخش، وضعیت عضویت را در پایگاه داده تغییر می‌دهد.</p>
+        <div id="pending-list">${message('در حال دریافت درخواست‌ها…')}</div>
+        <div class="auth-actions" style="margin-top:20px"><button class="auth-btn" style="width:auto" id="open-teacher">ورود به پنل استاد</button><button class="auth-btn" style="width:auto;background:#64748b" id="admin-signout">خروج</button></div>
+      </section>`);
+    document.getElementById('open-teacher').onclick = () => launchApp({...currentProfile,role:'teacher'});
+    document.getElementById('admin-signout').onclick = signOut;
+    await refreshPending();
+  }
+
+  async function refreshPending() {
+    const host = document.getElementById('pending-list');
+    if (!host) return;
+    const { data, error } = await client.from('profiles')
+      .select('id,full_name,phone,student_code,role,approval_status,created_at')
+      .eq('approval_status','pending').order('created_at',{ascending:true});
+    if (error) {
+      host.innerHTML = message('دریافت فهرست ناموفق بود: ' + error.message,'auth-error');
+      return;
+    }
+    if (!data?.length) {
+      host.innerHTML = message('در حال حاضر درخواست تأییدنشده‌ای وجود ندارد.','auth-success');
+      return;
+    }
+    host.innerHTML = `<div style="overflow:auto"><table class="auth-table"><thead><tr><th>نام</th><th>کد دانشجویی</th><th>تلفن</th><th>عملیات</th></tr></thead><tbody>${data.map(p=>`
+      <tr><td>${esc(p.full_name || '—')}</td><td>${esc(p.student_code || '—')}</td><td>${esc(p.phone || '—')}</td><td><div class="auth-actions"><button class="auth-approve" data-approve="${esc(p.id)}">تأیید</button><button class="auth-reject" data-reject="${esc(p.id)}">رد درخواست</button></div></td></tr>`).join('')}</tbody></table></div>`;
+    host.querySelectorAll('[data-approve]').forEach(button => button.onclick = () => reviewProfile(button.dataset.approve,'approved'));
+    host.querySelectorAll('[data-reject]').forEach(button => button.onclick = () => reviewProfile(button.dataset.reject,'rejected'));
+  }
+
+  async function reviewProfile(id, status) {
+    const { error } = await client.from('profiles')
+      .update({approval_status:status,reviewed_at:new Date().toISOString()})
+      .eq('id',id);
+    if (error) {
+      const host = document.getElementById('pending-list');
+      if (host) host.insertAdjacentHTML('afterbegin',message('ثبت تصمیم انجام نشد: '+error.message,'auth-error'));
+      return;
+    }
+    await refreshPending();
+  }
+
+  async function signOut() {
+    await client.auth.signOut();
+    currentProfile = null;
+    document.querySelector('.auth-logout')?.remove();
+    mode = 'login';
+    authForm();
+  }
+
+  function addLogout() {
+    document.querySelector('.auth-logout')?.remove();
+    const button = document.createElement('button');
+    button.className = 'auth-logout';
+    button.textContent = 'خروج از حساب';
+    button.onclick = signOut;
+    document.body.appendChild(button);
+  }
+
+  async function init() {
+    if (!window.supabase?.createClient) {
+      frame(`<section class="auth-card"><h2>کتابخانه احراز هویت بارگذاری نشد</h2>${message('اتصال CDN ناموفق است. اتصال اینترنت یا دسترسی به jsDelivr را بررسی کنید.','auth-error')}</section>`);
+      return;
+    }
+    client = window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
+      auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+    });
+    const { data, error } = await client.auth.getSession();
+    if (error) {
+      authForm();
+      return;
+    }
+    if (data.session?.user) {
+      await loadProfile(data.session.user);
+    } else {
+      mode = 'login';
+      authForm();
+    }
+    client.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'SIGNED_IN' && session?.user && !currentProfile) {
+        await loadProfile(session.user);
+      }
+      if (event === 'SIGNED_OUT') {
+        currentProfile = null;
+        document.querySelector('.auth-logout')?.remove();
+        mode = 'login';
+        authForm();
+      }
+    });
+  }
+
+  init();
+})();
