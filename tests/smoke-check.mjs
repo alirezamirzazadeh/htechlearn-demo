@@ -41,6 +41,8 @@ assert.match(authSql, /add column if not exists student_code/);
 assert.match(registrationSql, /admin_role_supported/);
 assert.match(registrationSql, /approved_status_supported/);
 assert.match(registrationSql, /profiles_policies/);
+assert.ok(existsSync(new URL('../tests/registration-integration-check.sql', import.meta.url)));
+assert.match(registrationSql, /htech_lms_registration_health/);
 assert.match(auth, /data\.profiles_policies/);
 assert.match(auth, /data\.approved_status_supported/);
 assert.match(auth, /data\.admin_role_supported/);
