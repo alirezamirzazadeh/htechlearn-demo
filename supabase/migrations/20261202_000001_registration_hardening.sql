@@ -99,6 +99,7 @@ declare
   v_signup_function boolean;
   v_student_code_index boolean;
   v_profiles_rls boolean;
+  v_admin_role_supported boolean;
   v_private_bucket boolean;
   v_ready boolean;
 begin
@@ -132,6 +133,36 @@ begin
 
   v_signup_function := to_regprocedure('public.handle_new_user()') is not null;
   v_student_code_index := to_regclass('public.profiles_student_code_unique') is not null;
+
+  select case
+    when column_info.data_type = 'USER-DEFINED' then exists (
+      select 1
+      from pg_type typ
+      join pg_namespace ns on ns.oid = typ.typnamespace
+      join pg_enum en on en.enumtypid = typ.oid
+      where ns.nspname = column_info.udt_schema
+        and typ.typname = column_info.udt_name
+        and en.enumlabel = 'admin'
+    )
+    else not exists (
+      select 1
+      from pg_constraint con
+      join pg_attribute att
+        on att.attrelid = con.conrelid and att.attnum = any(con.conkey)
+      where con.conrelid = to_regclass('public.profiles')
+        and con.contype = 'c'
+        and att.attname = 'role'
+        and pg_get_constraintdef(con.oid) ~* 'role.*(IN|ANY)'
+        and pg_get_constraintdef(con.oid) not ilike '%admin%'
+    )
+  end
+  into v_admin_role_supported
+  from information_schema.columns column_info
+  where column_info.table_schema = 'public'
+    and column_info.table_name = 'profiles'
+    and column_info.column_name = 'role';
+
+  v_admin_role_supported := coalesce(v_admin_role_supported, false);
 
   select coalesce((
     select relrowsecurity
@@ -173,6 +204,7 @@ begin
     and v_signup_function
     and v_student_code_index
     and v_profiles_rls
+    and v_admin_role_supported
     and cardinality(v_missing_tables) = 0
     and cardinality(v_missing_rls_tables) = 0
     and v_private_bucket;
@@ -185,6 +217,7 @@ begin
     'signup_function', v_signup_function,
     'student_code_unique_index', v_student_code_index,
     'profiles_rls', v_profiles_rls,
+    'admin_role_supported', v_admin_role_supported,
     'missing_lms_tables', to_jsonb(v_missing_tables),
     'missing_lms_rls', to_jsonb(v_missing_rls_tables),
     'private_storage_bucket', v_private_bucket
