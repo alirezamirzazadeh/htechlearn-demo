@@ -275,7 +275,7 @@ create or replace function public.htech_lms_exam_is_open(p_exam_id uuid)
 returns boolean
 language sql stable security definer
 set search_path = public
-as $
+as $$
   select exists (
     select 1 from public.exams e
     where e.id = p_exam_id
@@ -283,13 +283,13 @@ as $
       and (e.opens_at is null or now() >= e.opens_at)
       and (e.closes_at is null or now() <= e.closes_at)
   );
-$;
+$$;
 
 create or replace function public.htech_lms_can_message(p_class_id uuid, p_recipient_id uuid)
 returns boolean
 language sql stable security definer
 set search_path = public
-as $
+as $$
   select exists (
     select 1 from public.classes c
     where c.id = p_class_id
@@ -395,7 +395,7 @@ create or replace function public.htech_lms_validate_class_session()
 returns trigger
 language plpgsql security definer
 set search_path = public
-as $
+as $$
 begin
   if new.session_id is not null and not exists (
     select 1 from public.sessions s
@@ -405,7 +405,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists htech_lms_material_session_guard on public.materials;
 create trigger htech_lms_material_session_guard
@@ -421,7 +421,7 @@ create or replace function public.htech_lms_validate_enrollment()
 returns trigger
 language plpgsql security definer
 set search_path = public
-as $
+as $$
 declare
   v_role text;
   v_approval text;
@@ -456,7 +456,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists htech_lms_enrollment_guard on public.class_enrollments;
 create trigger htech_lms_enrollment_guard
