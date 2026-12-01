@@ -1,0 +1,19 @@
+HTech Learn — GitHub Pages Demo
+Build: 0.3.0
+Date: 2026-12-01
+
+Automated checks:
+- JavaScript syntax check: PASS (Node.js 22.16.0)
+- Repository smoke check: PASS
+- Runtime render check: PASS — seeded student view renders all 3 lesson-one attachments after session 1 is marked held.
+- Attachment presence check: PASS — all 3 source files exist under assets/files/.
+- Source integrity check: PASS — SHA-256 hashes of the packaged files match the uploaded originals.
+
+Included student resources:
+- Chapter 1 accounting principles PDF (7 pages)
+- Financial literacy / "ردپای پول: الفبای زبان تجارت" PDF (15 pages)
+- Lesson 1 and full-course syllabus workbook (2 sheets)
+
+Important boundary:
+This is a static browser-only prototype. LocalStorage is per browser/device. No server-side accounts, shared database, authentication, SMS, email, teacher-side file upload, private file storage, SpotPlayer integration, or AI API is included.
+The three attached course files are static public assets inside this repository. Anyone with access to the public Pages URL can download them.

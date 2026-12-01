@@ -1,0 +1,3 @@
+ec033fd23814d8c4f4f39e12c7f4f67099a1da966bcffd6d68882292c6f0b084  accounting-principles-chapter-01.pdf
+5b0bad35189bc9fd95be499bfcc9c6c450b34e678462f3a549cb0ead1d11a69f  financial-literacy-charter.pdf
+8ec561d91fe1ce7b25feb95132b7432f547cc42029183de666f35680ebe09e72  accounting-course-outline.xlsx

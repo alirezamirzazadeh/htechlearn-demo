@@ -1,0 +1,10 @@
+{
+  "name": "htechlearn-demo",
+  "version": "0.2.0",
+  "private": true,
+  "description": "HTech Learn static presentation prototype",
+  "scripts": {
+    "test": "node tests/smoke-check.mjs",
+    "check": "node --check assets/js/demo-data.js && node --check assets/js/app.js"
+  }
+}
