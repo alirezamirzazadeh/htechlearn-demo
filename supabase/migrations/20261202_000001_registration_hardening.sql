@@ -133,10 +133,12 @@ begin
   v_signup_function := to_regprocedure('public.handle_new_user()') is not null;
   v_student_code_index := to_regclass('public.profiles_student_code_unique') is not null;
 
-  select coalesce(relrowsecurity, false)
-  into v_profiles_rls
-  from pg_class
-  where oid = to_regclass('public.profiles');
+  select coalesce((
+    select relrowsecurity
+    from pg_class
+    where oid = to_regclass('public.profiles')
+  ), false)
+  into v_profiles_rls;
 
   select coalesce(array_agg(required.table_name order by required.table_name), array[]::text[])
   into v_missing_tables
