@@ -363,6 +363,7 @@
         ['تابع ساخت پروفایل', data.signup_function],
         ['یکتایی کد دانشجویی', data.student_code_unique_index],
         ['امنیت RLS پروفایل‌ها', data.profiles_rls],
+        ['سیاست‌های خواندن و تأیید پروفایل', data.profiles_policies],
         ['مجاز بودن نقش مدیر در ساختار پروفایل', data.admin_role_supported],
         ['پشتیبانی وضعیت approved در پروفایل', data.approved_status_supported],
         ['جداول آموزشی', Array.isArray(data.missing_lms_tables) && data.missing_lms_tables.length === 0],
