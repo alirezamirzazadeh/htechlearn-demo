@@ -39,6 +39,8 @@ assert.match(sql, /htech_lms_storage_insert/);
 assert.match(sql, /htech_lms_exam_is_open/);
 assert.match(sql, /materials_content_check/);
 assert.match(sql, /htech_lms_validate_enrollment/);
+assert.match(sql, /ظرفیت این کلاس تکمیل شده است/);
+assert.match(sql, /closes_at is null or opens_at is null or closes_at > opens_at/);
 
 for (const p of [
   'assets/img/favicon.svg',
