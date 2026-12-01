@@ -157,17 +157,26 @@
   }
 
   function launchApp(profile) {
-    const localUserId = profile.id;
-    if (Array.isArray(window.db?.users) && !window.db.users.some(u => u.id === localUserId)) {
-      window.db.users.push({id:localUserId,name:profile.full_name || 'دانشجو',code:profile.student_code || '',role:profile.role,status:'active'});
-    }
+    // The existing learning dashboards are still prototype/localStorage screens.
+    // Authentication and approval are real; course records are not yet synced to Supabase.
     if (profile.role === 'student') {
-      if (typeof window.enterStudent === 'function') window.enterStudent(localUserId);
+      if (typeof window.enterStudent === 'function') window.enterStudent('s1');
       else if (typeof window.enter === 'function') window.enter('student');
-    } else {
-      window.enter(profile.role === 'admin' ? 'admin' : 'teacher');
+    } else if (typeof window.enter === 'function') {
+      window.enter('teacher');
     }
     addLogout();
+    addPrototypeNotice();
+  }
+
+  function addPrototypeNotice() {
+    document.getElementById('prototype-data-notice')?.remove();
+    const notice = document.createElement('div');
+    notice.id = 'prototype-data-notice';
+    notice.dir = 'rtl';
+    notice.style.cssText = 'position:fixed;z-index:9998;top:12px;right:50%;transform:translateX(50%);max-width:min(720px,calc(100vw - 32px));padding:10px 16px;border-radius:10px;background:#fff4d6;color:#654b12;border:1px solid #ead18a;font:12px/1.8 Tahoma,Arial,sans-serif;box-shadow:0 5px 20px #142b4820';
+    notice.textContent = 'احراز هویت و تأیید حساب به Supabase متصل است؛ داده‌های کلاس، تکلیف و منابع در این مرحله هنوز نمایشی و محلی هستند.';
+    document.body.appendChild(notice);
   }
 
   async function adminPanel() {
