@@ -16,6 +16,7 @@ assert.ok(html.indexOf('assets/js/lms.js') < html.indexOf('assets/js/auth.js'),
   'LMS module must load before the authentication gate.');
 assert.ok(!html.includes('assets/js/demo-data.js'), 'Live page must not load demo seed data.');
 assert.ok(!html.includes('assets/js/app.js'), 'Live page must not load the localStorage prototype.');
+assert.doesNotMatch(html, /نسخه نمایشی تعاملی/);
 
 assert.match(auth, /formElement\.reset\(\)/);
 assert.doesNotMatch(auth, /event\.currentTarget\.reset\(\)/);
@@ -24,6 +25,8 @@ assert.match(lms, /client\.from\('classes'\)/);
 assert.match(lms, /client\.from\('assignment_submissions'\)/);
 assert.match(lms, /createSignedUrl/);
 assert.match(lms, /mark-held/);
+assert.match(lms, /examAttemptsCards/);
+assert.match(lms, /htech-course-files/);
 assert.match(css, /Vazirmatn/);
 assert.match(css, /--lms-gold/);
 
@@ -33,6 +36,9 @@ assert.match(sql, /create table if not exists public\.assignment_submissions/);
 assert.match(sql, /alter table public\.classes enable row level security/);
 assert.match(sql, /htech_lms_protect_assignment_grade/);
 assert.match(sql, /htech_lms_storage_insert/);
+assert.match(sql, /htech_lms_exam_is_open/);
+assert.match(sql, /materials_content_check/);
+assert.match(sql, /htech_lms_validate_enrollment/);
 
 for (const p of [
   'assets/img/favicon.svg',
