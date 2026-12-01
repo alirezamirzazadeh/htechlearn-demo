@@ -119,7 +119,7 @@
       <section class="auth-card">
         <span class="auth-eyebrow">سامانه آموزشی دکتر علیرضا میرزازاده</span>
         <h2>${signup ? 'ایجاد حساب دانشجویی' : 'ورود به حساب کاربری'}</h2>
-        <p class="auth-muted">${signup ? 'اطلاعات خود را وارد کنید. حساب پس از تأیید ایمیل و بررسی استاد فعال می‌شود.' : 'برای ورود، ایمیل و رمز عبور حساب خود را وارد کنید.'}</p>
+        <p class="auth-muted">${signup ? 'اطلاعات خود را وارد کنید. پس از تأیید ایمیل و تأیید عضویت توسط مدیر سامانه، امکان ورود خواهید داشت.' : 'برای ورود، ایمیل و رمز عبور حساب خود را وارد کنید.'}</p>
         <div class="auth-tabs">
           <button type="button" class="${!signup?'active':''}" id="tab-login">ورود</button>
           <button type="button" class="${signup?'active':''}" id="tab-signup">ثبت‌نام دانشجو</button>
@@ -308,7 +308,7 @@
     }
     currentProfile = profile;
     if (profile.approval_status !== 'approved') {
-      frame(`<section class="auth-card"><h2>درخواست شما ثبت شده است</h2>${message(profile.approval_status === 'rejected' ? 'درخواست عضویت شما تأیید نشده است. برای پیگیری با استاد تماس بگیرید.' : 'درخواست عضویت شما ثبت شده و در انتظار بررسی مدیر سامانه است. پس از تأیید می‌توانید وارد سامانه شوید.','auth-success')}<p class="auth-muted">نام: ${esc(profile.full_name || user.email)}<br>وضعیت: ${esc(profile.approval_status || 'pending')}</p><button class="auth-btn" id="signout-pending">خروج</button></section>`);
+      frame(`<section class="auth-card"><h2>درخواست شما ثبت شده است</h2>${message(profile.approval_status === 'rejected' ? 'درخواست عضویت شما تأیید نشده است. برای پیگیری با استاد تماس بگیرید.' : 'درخواست عضویت شما ثبت شده و در انتظار بررسی مدیر سامانه است. اگر هنوز ایمیل را تأیید نکرده‌اید، ابتدا لینک ارسال‌شده را باز کنید.','auth-success')}<p class="auth-muted">نام: ${esc(profile.full_name || user.email)}<br>وضعیت: ${esc(profile.approval_status || 'pending')}</p><button class="auth-btn" id="signout-pending">خروج</button></section>`);
       document.getElementById('signout-pending').onclick = signOut;
       return;
     }
@@ -338,7 +338,7 @@
     frame(`
       <section class="auth-card auth-admin">
         <span class="auth-eyebrow">مدیریت عضویت‌ها</span><h2>درخواست‌های ثبت‌نام دانشجویان</h2>
-        <p class="auth-muted">حساب‌های جدید پس از تأیید ایمیل در این فهرست نمایش داده می‌شوند. تأیید این بخش، وضعیت عضویت را در پایگاه داده تغییر می‌دهد.</p>
+        <p class="auth-muted">درخواست‌های جدید پس از ثبت‌نام در این فهرست قرار می‌گیرند. دانشجو باید ابتدا لینک ایمیل را تأیید کند؛ سپس مدیر عضویت او را تأیید می‌کند. تأیید عضویت به‌تنهایی جایگزین تأیید ایمیل نیست.</p>
         <div id="pending-list">${message('در حال دریافت درخواست‌ها…')}</div>
         <div class="auth-actions" style="margin-top:20px">
           <button class="auth-btn" style="width:auto;background:#216b67" id="run-system-check">بررسی آمادگی سامانه</button>
