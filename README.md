@@ -1,7 +1,7 @@
 # HTech Learn — سامانه آموزشی دکتر علیرضا میرزازاده
 
 **طراحی و توسعه: H Tech**  
-**نسخه:** ۱٫۰ — ۱ دسامبر ۲۰۲۶
+**نسخه:** ۱٫۱ — ۲ دسامبر ۲۰۲۶
 
 HTech Learn یک سامانه مدیریت یادگیری فارسی و راست‌به‌چپ است که رابط آن روی GitHub Pages منتشر شده و احراز هویت و داده‌های آموزشی آن از Supabase استفاده می‌کنند.
 
@@ -22,8 +22,10 @@ HTech Learn یک سامانه مدیریت یادگیری فارسی و راست
 2. اگر جدول profiles و Trigger ساخت پروفایل از قبل وجود ندارند، فایل supabase/migrations/20261130_000001_student_approval.sql را در SQL Editor اجرا کنید.
 3. پس از آن فایل supabase/migrations/20261201_000001_htech_lms_core.sql را اجرا کنید.
 4. در Table Editor ایجاد جدول‌های آموزشی و در Storage ایجاد Bucket خصوصی htech-course-files را بررسی کنید.
-5. حساب استاد را ابتدا در Supabase Auth ثبت‌نام کنید؛ سپس بخش Bootstrap کامنت‌شده انتهای migration اول را با ایمیل دقیق استاد ویرایش و جداگانه اجرا کنید تا role=admin و approval_status=approved شود. دقیقاً یک ردیف باید به‌روزرسانی شود.
-6. صفحه GitHub Pages را با Ctrl + F5 تازه‌سازی کنید.
+5. در Supabase → Authentication → URL Configuration مقدار Site URL و Redirect URL را روی آدرس دقیق GitHub Pages تنظیم کنید: https://alirezamirzazadeh.github.io/htechlearn-demo/
+6. تنظیمات تأیید ایمیل و ارسال ایمیل (SMTP/Email provider) را بررسی و با یک حساب آزمایشی تست کنید.
+7. حساب استاد را ابتدا در Supabase Auth ثبت‌نام کنید؛ سپس بخش Bootstrap کامنت‌شده انتهای migration اول را با ایمیل دقیق استاد ویرایش و جداگانه اجرا کنید تا role=admin و approval_status=approved شود. دقیقاً یک ردیف باید به‌روزرسانی شود.
+8. صفحه GitHub Pages را با Ctrl + F5 تازه‌سازی کنید.
 7. با حساب مدیر وارد شوید، درخواست‌های دانشجویی را تأیید کنید و سپس «ورود به پنل استاد» را بزنید.
 8. یک کلاس، جلسه، منبع و تکلیف آزمایشی بسازید و مسیر را با یک حساب دانشجو تست کنید.
 
