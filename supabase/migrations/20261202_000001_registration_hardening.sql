@@ -81,4 +81,117 @@ exception
 end;
 $$;
 
+
+
+-- Admin-only preflight: verifies the database objects required before student onboarding.
+create or replace function public.htech_lms_registration_health()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  v_missing_tables text[];
+  v_missing_rls_tables text[];
+  v_profiles_table boolean;
+  v_profile_columns boolean;
+  v_signup_trigger boolean;
+  v_signup_function boolean;
+  v_student_code_index boolean;
+  v_profiles_rls boolean;
+  v_private_bucket boolean;
+  v_ready boolean;
+begin
+  if not public.is_admin() then
+    raise exception 'Administrator access required' using errcode = '42501';
+  end if;
+
+  v_profiles_table := to_regclass('public.profiles') is not null;
+
+  select count(*) = 9
+  into v_profile_columns
+  from information_schema.columns
+  where table_schema = 'public'
+    and table_name = 'profiles'
+    and column_name in (
+      'id','full_name','phone','student_code','role',
+      'approval_status','created_at','reviewed_at','reviewed_by'
+    );
+
+  select exists (
+    select 1
+    from pg_trigger t
+    join pg_class c on c.oid = t.tgrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'auth'
+      and c.relname = 'users'
+      and t.tgname = 'on_auth_user_created'
+      and not t.tgisinternal
+  )
+  into v_signup_trigger;
+
+  v_signup_function := to_regprocedure('public.handle_new_user()') is not null;
+  v_student_code_index := to_regclass('public.profiles_student_code_unique') is not null;
+
+  select coalesce(relrowsecurity, false)
+  into v_profiles_rls
+  from pg_class
+  where oid = to_regclass('public.profiles');
+
+  select coalesce(array_agg(required.table_name order by required.table_name), array[]::text[])
+  into v_missing_tables
+  from (values
+    ('universities'),('courses'),('terms'),('classes'),('class_enrollments'),
+    ('sessions'),('materials'),('assignments'),('assignment_submissions'),
+    ('exams'),('exam_attempts'),('messages'),('student_notes'),
+    ('student_bookmarks'),('student_reminders')
+  ) as required(table_name)
+  where to_regclass('public.' || quote_ident(required.table_name)) is null;
+
+  select coalesce(array_agg(required.table_name order by required.table_name), array[]::text[])
+  into v_missing_rls_tables
+  from (values
+    ('universities'),('courses'),('terms'),('classes'),('class_enrollments'),
+    ('sessions'),('materials'),('assignments'),('assignment_submissions'),
+    ('exams'),('exam_attempts'),('messages'),('student_notes'),
+    ('student_bookmarks'),('student_reminders')
+  ) as required(table_name)
+  left join pg_class c on c.oid = to_regclass('public.' || quote_ident(required.table_name))
+  where c.oid is null or not c.relrowsecurity;
+
+  select exists (
+    select 1 from storage.buckets
+    where id = 'htech-course-files' and public = false
+  )
+  into v_private_bucket;
+
+  v_ready := v_profiles_table
+    and v_profile_columns
+    and v_signup_trigger
+    and v_signup_function
+    and v_student_code_index
+    and v_profiles_rls
+    and cardinality(v_missing_tables) = 0
+    and cardinality(v_missing_rls_tables) = 0
+    and v_private_bucket;
+
+  return jsonb_build_object(
+    'ready', v_ready,
+    'profiles_table', v_profiles_table,
+    'profile_columns', v_profile_columns,
+    'signup_trigger', v_signup_trigger,
+    'signup_function', v_signup_function,
+    'student_code_unique_index', v_student_code_index,
+    'profiles_rls', v_profiles_rls,
+    'missing_lms_tables', to_jsonb(v_missing_tables),
+    'missing_lms_rls', to_jsonb(v_missing_rls_tables),
+    'private_storage_bucket', v_private_bucket
+  );
+end;
+$$;
+
+revoke all on function public.htech_lms_registration_health() from public;
+grant execute on function public.htech_lms_registration_health() to authenticated;
+
+
 commit;
