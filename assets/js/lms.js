@@ -328,7 +328,7 @@
           ]) +
           textarea('متن آموزشی','content','') +
           field('آدرس لینک یا SpotPlayer','external_url','url','placeholder="https://"') +
-          '<label>انتخاب فایل (حداکثر ۱۰ مگابایت)<input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.txt,.mp4"></label>' +
+          '<label>انتخاب فایل (حداکثر ۵۰ مگابایت)<input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.txt,.mp4"></label>' +
           '<label class="lms-check"><input type="checkbox" name="is_published" checked> انتشار برای دانشجو (در صورت اتصال به جلسه، پس از ثبت برگزاری آزاد می‌شود)</label>' +
           '<div class="lms-form-actions">' + formEnd('ذخیره منبع') + '</div></form>') +
         materialsCards(list,true);
@@ -374,7 +374,7 @@
             formStart('submit-assignment','lms-inline-form') +
             '<input type="hidden" name="assignment_id" value="' + esc(a.id) + '">' +
             textarea('پاسخ تشریحی','answer_text','required') +
-            '<label>فایل پاسخ (اختیاری، حداکثر ۱۰ مگابایت)<input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.zip"></label>' +
+            '<label>فایل پاسخ (اختیاری، حداکثر ۵۰ مگابایت)<input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.zip"></label>' +
             formEnd(submission ? 'به‌روزرسانی پاسخ' : 'ارسال پاسخ')) ) +
           '</div>';
       return card(a.title, (c ? classTitle(c) + ' · ' : '') + 'مهلت ' + date(a.due_at), body);
@@ -693,7 +693,7 @@
           let path = null;
           if (type === 'file') {
             if (!file) throw new Error('برای منبع از نوع فایل، یک فایل انتخاب کنید.');
-            if (file.size > 10 * 1024 * 1024) throw new Error('حجم فایل نباید بیشتر از ۱۰ مگابایت باشد.');
+            if (file.size > 50 * 1024 * 1024) throw new Error('حجم فایل نباید بیشتر از ۵۰ مگابایت باشد.');
             const safeName = String(file.name || 'file').normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^\.+/,'').slice(-100) || 'file';
             path = classId + '/materials/' + crypto.randomUUID() + '-' + safeName;
             const uploaded = await client.storage.from(BUCKET).upload(path,file,{upsert:false});
@@ -726,7 +726,7 @@
           const file = form.elements.file && form.elements.file.files[0];
           let path = existing ? existing.storage_path : null;
           if (file) {
-            if (file.size > 10 * 1024 * 1024) throw new Error('حجم فایل نباید بیشتر از ۱۰ مگابایت باشد.');
+            if (file.size > 50 * 1024 * 1024) throw new Error('حجم فایل نباید بیشتر از ۵۰ مگابایت باشد.');
             const safeName = String(file.name || 'file').normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^\.+/,'').slice(-100) || 'file';
             path = assignment.class_id + '/submissions/' + profile.id + '/' + crypto.randomUUID() + '-' + safeName;
             const uploaded = await client.storage.from(BUCKET).upload(path,file,{upsert:false});
