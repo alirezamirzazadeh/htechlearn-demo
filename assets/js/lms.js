@@ -694,7 +694,8 @@
           if (type === 'file') {
             if (!file) throw new Error('برای منبع از نوع فایل، یک فایل انتخاب کنید.');
             if (file.size > 10 * 1024 * 1024) throw new Error('حجم فایل نباید بیشتر از ۱۰ مگابایت باشد.');
-            path = classId + '/materials/' + Date.now() + '-' + file.name.replace(/[^\w.\-آ-ی]/g,'_');
+            const safeName = String(file.name || 'file').normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^\.+/,'').slice(-100) || 'file';
+            path = classId + '/materials/' + crypto.randomUUID() + '-' + safeName;
             const uploaded = await client.storage.from(BUCKET).upload(path,file,{upsert:false});
             if (uploaded.error) throw uploaded.error;
           }
@@ -726,7 +727,8 @@
           let path = existing ? existing.storage_path : null;
           if (file) {
             if (file.size > 10 * 1024 * 1024) throw new Error('حجم فایل نباید بیشتر از ۱۰ مگابایت باشد.');
-            path = assignment.class_id + '/submissions/' + profile.id + '/' + Date.now() + '-' + file.name.replace(/[^\w.\-آ-ی]/g,'_');
+            const safeName = String(file.name || 'file').normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^\.+/,'').slice(-100) || 'file';
+            path = assignment.class_id + '/submissions/' + profile.id + '/' + crypto.randomUUID() + '-' + safeName;
             const uploaded = await client.storage.from(BUCKET).upload(path,file,{upsert:false});
             if (uploaded.error) throw uploaded.error;
           }
