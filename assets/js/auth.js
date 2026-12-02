@@ -45,7 +45,7 @@
     .auth-shell{background:#f7f6f2;color:#1f2937;font-family:Vazirmatn,Tahoma,Arial,sans-serif!important}
     .auth-aside{background:linear-gradient(145deg,#14243a 0%,#203953 100%);border-left:4px solid #c9a44c}
     .auth-brand{display:flex;flex-direction:column;align-items:flex-start;gap:12px;color:#f1d99f;font-size:12px;letter-spacing:0}
-    .auth-brand-logo-frame{width:min(100%,340px);background:#fff;border:1px solid rgba(201,164,76,.55);border-radius:14px;padding:8px;box-shadow:0 10px 28px rgba(0,0,0,.18)}
+    .auth-brand-logo-frame{width:min(100%,340px);background:transparent;border:0;border-radius:0;padding:0;box-shadow:none}
     .auth-brand-logo{display:block;width:100%;height:auto;object-fit:contain}
     .auth-brand small{font-size:11px;color:#e6d4a8;opacity:1;letter-spacing:0;line-height:1.9;margin-top:0}
     .auth-aside h1{color:#fff;font-weight:800}
