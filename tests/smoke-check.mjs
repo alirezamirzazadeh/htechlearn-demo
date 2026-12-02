@@ -32,6 +32,12 @@ assert.match(lms, /examAttemptsCards/);
 assert.match(lms, /htech-course-files/);
 assert.match(css, /Vazirmatn/);
 assert.match(css, /--lms-gold/);
+assert.match(css, /--lms-navy:#14243a/);
+assert.match(css, /Vazirmatn\\[wght\\]\\.woff2/);
+assert.ok(existsSync(new URL('../assets/fonts/Vazirmatn[wght].woff2', import.meta.url)));
+assert.match(lms, /lms-brand-logo/);
+assert.match(auth, /auth-brand-logo/);
+assert.doesNotMatch(lms, /HTech Learn ·/);
 
 assert.match(authSql, /create table if not exists public\.profiles/);
 assert.match(authSql, /create or replace function public\.handle_new_user/);

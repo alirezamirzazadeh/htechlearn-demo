@@ -1,4 +1,11 @@
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap');
+/* Vazirmatn variable font — SIL Open Font License 1.1; see ../fonts/OFL.txt */
+@font-face{
+  font-family:"Vazirmatn";
+  src:url("../fonts/Vazirmatn[wght].woff2") format("woff2");
+  font-style:normal;
+  font-weight:100 900;
+  font-display:swap;
+}
 
 :root{
   --lms-navy:#10243e;
@@ -142,3 +149,37 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 }
 
 .lms-answer-block{background:#f7f9fc;border:1px solid var(--lms-line);border-radius:10px;padding:12px;margin:8px 0}.lms-answer-block b{display:block;color:var(--lms-navy);font-size:11px}.lms-answer-block p{margin-top:7px}
+
+/* Brand refresh: Dr. Alireza Mirzazadeh */
+:root{--lms-navy:#14243a;--lms-navy-2:#233d59;--lms-gold:#c9a44c;--lms-teal:#a9833d;--lms-bg:#f7f6f2;--lms-ink:#1f2937;--lms-muted:#6f7b8b;--lms-line:#e8e2d6;--lms-white:#fff;--lms-shadow:0 12px 32px rgba(20,36,58,.075)}
+html,body,button,input,select,textarea{font-family:Vazirmatn,Tahoma,Arial,sans-serif!important}
+body{background:var(--lms-bg);color:var(--lms-ink);font-size:14px;line-height:1.95}
+.lms-sidebar{background:linear-gradient(180deg,#14243a 0%,#1b314a 100%)}
+.lms-brand{display:flex;flex-direction:column;align-items:center;gap:8px;padding:7px 5px 18px;border-bottom:1px solid rgba(201,164,76,.28)}
+.lms-brand-logo-frame{width:100%;max-width:230px;padding:7px;border-radius:13px;background:#fff;border:1px solid rgba(201,164,76,.55);box-shadow:0 8px 22px rgba(0,0,0,.18)}
+.lms-brand-logo{display:block;width:100%;height:auto;max-height:112px;object-fit:contain}
+.lms-brand-caption{font-size:10px!important;color:#e8d7af!important;text-align:center;line-height:1.9;margin-top:0!important}
+.lms-nav button{transition:background .18s ease,color .18s ease;border-radius:10px}
+.lms-nav button span{color:#d1b06b}
+.lms-nav button:hover,.lms-nav button.active{background:rgba(201,164,76,.14);color:#fff}
+.lms-nav button.active{box-shadow:inset -3px 0 var(--lms-gold)}
+.lms-topbar{background:#fff;border-bottom-color:var(--lms-line)}
+.lms-content{padding-top:32px}
+.lms-footer{background:#fff;color:#7a8492;border-top-color:var(--lms-line)}
+.lms-heading h1{color:var(--lms-navy)}
+.lms-eyebrow{color:#9b762f;letter-spacing:0;direction:rtl}
+.lms-stat span,.lms-class-symbol{background:#f5f0e4;color:#9b762f}
+.lms-card{border-radius:16px;box-shadow:var(--lms-shadow);transition:transform .16s ease,box-shadow .16s ease}
+.lms-card:hover{box-shadow:0 14px 32px rgba(20,36,58,.09);transform:translateY(-1px)}
+.lms-btn,.lms-card-actions button,.lms-action-list button,.lms-top-actions button{transition:background .16s ease,border-color .16s ease,transform .16s ease}
+.lms-btn.primary,.lms-card-actions button.primary,.lms-action-list button.primary{background:linear-gradient(135deg,#14243a,#263f5a);color:#fff;border-color:#c9a44c}
+.lms-btn.primary:hover,.lms-card-actions button.primary:hover,.lms-action-list button.primary:hover{background:linear-gradient(135deg,#203953,#304c69)}
+.lms-form input:focus,.lms-form select:focus,.lms-form textarea:focus{border-color:#c9a44c;box-shadow:0 0 0 3px rgba(201,164,76,.14)}
+.lms-empty{background:#fffdf9;border-color:#d9cfb8}
+.lms-table-wrap th{background:#f4f0e7;color:#6e6147}
+.lms-table-wrap td{color:#334155}
+.lms-message.mine{background:#f5f0e4}
+.lms-message.theirs{background:#edf1f5}
+.lms-note{background:#faf4e7;border-right-color:#c9a44c;color:#735a2a}
+.lms-error{border-top:4px solid #c9a44c}
+@media(max-width:760px){.lms-brand-logo-frame{max-width:226px}.lms-content{padding:18px 14px 32px}.lms-topbar{background:#fff}}

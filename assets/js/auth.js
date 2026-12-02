@@ -40,6 +40,29 @@
     .auth-actions{display:flex;gap:8px;flex-wrap:wrap}.auth-actions button{border:0;border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit}.auth-approve{background:#e8f6ed;color:#20643b}.auth-reject{background:#fff0ef;color:#9b302a}
     .auth-logout{position:fixed;z-index:9999;left:18px;bottom:18px;border:0;border-radius:12px;background:#173b65;color:white;padding:11px 16px;font:inherit;cursor:pointer;box-shadow:0 6px 22px #142b4830}
     @media(max-width:760px){.auth-shell{grid-template-columns:1fr}.auth-aside{padding:24px;min-height:190px}.auth-aside h1{font-size:25px;margin:20px 0 0}.auth-aside p,.auth-aside .auth-foot{display:none}.auth-main{padding:20px 14px}.auth-card{padding:24px 18px}}
+
+    /* A. Mirzazadeh brand refresh */
+    .auth-shell{background:#f7f6f2;color:#1f2937;font-family:Vazirmatn,Tahoma,Arial,sans-serif!important}
+    .auth-aside{background:linear-gradient(145deg,#14243a 0%,#203953 100%);border-left:4px solid #c9a44c}
+    .auth-brand{display:flex;flex-direction:column;align-items:flex-start;gap:12px;color:#f1d99f;font-size:12px;letter-spacing:0}
+    .auth-brand-logo-frame{width:min(100%,340px);background:#fff;border:1px solid rgba(201,164,76,.55);border-radius:14px;padding:8px;box-shadow:0 10px 28px rgba(0,0,0,.18)}
+    .auth-brand-logo{display:block;width:100%;height:auto;object-fit:contain}
+    .auth-brand small{font-size:11px;color:#e6d4a8;opacity:1;letter-spacing:0;line-height:1.9;margin-top:0}
+    .auth-aside h1{color:#fff;font-weight:800}
+    .auth-aside p{color:#e2e9f2}
+    .auth-main{background:radial-gradient(circle at 18% 15%,#fff 0,#f7f6f2 55%,#eeeae0 100%)}
+    .auth-card{border:1px solid #e8e2d6;border-top:4px solid #c9a44c;box-shadow:0 20px 60px rgba(20,36,58,.09)}
+    .auth-card h2{color:#14243a}
+    .auth-eyebrow{color:#9b762f}
+    .auth-tabs{background:#f2efe7}
+    .auth-tabs button.active{color:#14243a;border-bottom:2px solid #c9a44c}
+    .auth-form input{font-family:Vazirmatn,Tahoma,Arial,sans-serif}
+    .auth-form input:focus{border-color:#c9a44c;box-shadow:0 0 0 3px rgba(201,164,76,.16)}
+    .auth-btn,.auth-logout{background:linear-gradient(135deg,#14243a,#263f5a);border:1px solid #c9a44c;color:#fff}
+    .auth-btn:hover,.auth-logout:hover{background:linear-gradient(135deg,#203953,#304c69)}
+    .auth-approve{background:#edf5ef;color:#28613f}
+    .auth-reject{background:#fbefed;color:#963f37}
+    @media(max-width:760px){.auth-aside{min-height:180px;padding:20px 18px}.auth-brand-logo-frame{width:min(100%,245px)}.auth-aside h1{font-size:23px;margin:14px 0 0}.auth-aside>div:nth-child(2) p{display:none}}
   `;
   document.head.appendChild(style);
 
@@ -104,7 +127,7 @@
     root.innerHTML = `
       <div class="auth-shell" dir="rtl">
         <aside class="auth-aside">
-          <div class="auth-brand">HTech Learn<small>LEARNING MANAGEMENT SYSTEM</small></div>
+          <div class="auth-brand"><div class="auth-brand-logo-frame"><img class="auth-brand-logo" src="https://alirezamirzazadeh.ir/wp-content/uploads/2026/08/ChatGPT-Image-Aug-28-2026-02_13_56-AM.png" alt="A. Mirzazadeh Accountant"></div><small>سامانه آموزشی دکتر علیرضا میرزازاده</small></div>
           <div><h1>آموزش، منظم‌تر.<br>یادگیری، ماندگارتر.</h1>
             <p>محیط یکپارچه مدیریت کلاس‌ها، منابع آموزشی و ارتباط استاد و دانشجو.</p></div>
           <div class="auth-foot">طراحی و توسعه: H Tech</div>

@@ -143,7 +143,7 @@
     root.innerHTML =
       '<div class="lms-shell" dir="rtl">' +
         '<aside class="lms-sidebar" id="lms-sidebar">' +
-          '<div class="lms-brand"><span class="lms-brand-mark">م</span><div><b>HTech Learn</b><small>سامانه آموزشی دکتر علیرضا میرزازاده</small></div></div>' +
+          '<div class="lms-brand"><div class="lms-brand-logo-frame"><img class="lms-brand-logo" src="https://alirezamirzazadeh.ir/wp-content/uploads/2026/08/ChatGPT-Image-Aug-28-2026-02_13_56-AM.png" alt="لوگوی دکتر علیرضا میرزازاده"></div><small class="lms-brand-caption">سامانه آموزشی دکتر علیرضا میرزازاده</small></div>' +
           '<div class="lms-role">' + title + '</div><nav class="lms-nav">' +
           nav.map(n => '<button type="button" data-action="navigate" data-id="' + n[0] + '" class="' +
             (page === n[0] ? 'active' : '') + '"><span>' + n[1] + '</span>' + n[2] + '</button>').join('') +
@@ -156,7 +156,7 @@
           '<div class="lms-top-actions">' + statusTag(isStaff() ? 'مدرس' : 'دانشجو','blue') +
           actionBtn('به‌روزرسانی','refresh','','') + '</div></header>' +
           '<section class="lms-content">' + pageBody() + '</section>' +
-          '<footer class="lms-footer">HTech Learn · اطلاعات آموزشی در پایگاه داده مرکزی ذخیره می‌شوند.</footer>' +
+          '<footer class="lms-footer">سامانه آموزشی دکتر علیرضا میرزازاده · اطلاعات آموزشی در پایگاه داده مرکزی ذخیره می‌شوند.</footer>' +
         '</main></div>';
     root.onclick = onClick;
     root.onsubmit = onSubmit;
@@ -168,7 +168,7 @@
       '</small><strong>' + esc(value) + '</strong></div>';
   }
   function heading(title, subtitle, extra) {
-    return '<div class="lms-heading"><div><span class="lms-eyebrow">HTECH LEARN</span><h1>' +
+    return '<div class="lms-heading"><div><span class="lms-eyebrow">سامانه آموزشی</span><h1>' +
       title + '</h1><p>' + subtitle + '</p></div>' + (extra || '') + '</div>';
   }
   function dashboard() {

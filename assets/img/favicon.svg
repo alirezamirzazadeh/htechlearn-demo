@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#42aeb3"/><stop offset="1" stop-color="#315fc2"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="#10233d"/><path d="M16 14h12v14h12V14h12v36H40V38H28v12H16z" fill="url(#g)"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f0d58b"/><stop offset=".55" stop-color="#c9a44c"/><stop offset="1" stop-color="#8d6424"/></linearGradient></defs>
+<rect width="64" height="64" rx="16" fill="#14243a"/>
+<circle cx="32" cy="32" r="25" fill="none" stroke="url(#gold)" stroke-width="2.5"/>
+<text x="32" y="40" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="url(#gold)">MZ</text>
+</svg>
