@@ -319,29 +319,72 @@
   }
 
   async function loadProfile(user) {
-    frame(`<section class="auth-card"><h2>در حال بررسی حساب…</h2><p class="auth-muted">وضعیت عضویت شما از پایگاه داده خوانده می‌شود.</p></section>`);
-    const { data: profile, error } = await client.from('profiles')
-      .select('id,full_name,phone,student_code,role,approval_status')
-      .eq('id', user.id).single();
-    if (error || !profile) {
-      await client.auth.signOut();
-      frame(`<section class="auth-card"><h2>پروفایل حساب پیدا نشد</h2>${message('ورود انجام شد اما پروفایل متناظر در جدول profiles پیدا نشد. باید Trigger ساخت پروفایل در Supabase بررسی شود.','auth-error')}<button class="auth-btn" id="back-login">بازگشت به ورود</button></section>`);
-      document.getElementById('back-login').onclick = authForm;
-      return;
+    frame('<section class="auth-card"><h2>در حال بررسی حساب…</h2><p class="auth-muted">وضعیت عضویت شما از پایگاه داده خوانده می‌شود.</p></section>');
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15000);
+
+    try {
+      if (!user || !user.id) {
+        throw new Error('شناسه کاربر در نشست احراز هویت موجود نیست.');
+      }
+
+      const { data: profile, error } = await client.from('profiles')
+        .select('id,full_name,phone,student_code,role,approval_status')
+        .eq('id', user.id)
+        .abortSignal(controller.signal)
+        .single();
+
+      window.clearTimeout(timeoutId);
+      if (error) throw error;
+      if (!profile) {
+        const missing = new Error('برای این حساب، ردیفی در جدول public.profiles پیدا نشد.');
+        missing.code = 'PROFILE_NOT_FOUND';
+        throw missing;
+      }
+
+      currentProfile = profile;
+      if (profile.approval_status !== 'approved') {
+        frame('<section class="auth-card"><h2>درخواست شما ثبت شده است</h2>' +
+          message(profile.approval_status === 'rejected' ? 'درخواست عضویت شما تأیید نشده است. برای پیگیری با استاد تماس بگیرید.' : 'درخواست عضویت شما ثبت شده و در انتظار بررسی مدیر سامانه است. اگر هنوز ایمیل را تأیید نکرده‌اید، ابتدا لینک ارسال‌شده را باز کنید.','auth-success') +
+          '<p class="auth-muted">نام: ' + esc(profile.full_name || user.email) + '<br>وضعیت: ' + esc(profile.approval_status || 'pending') + '</p><button class="auth-btn" id="signout-pending">خروج</button></section>');
+        document.getElementById('signout-pending').onclick = signOut;
+        return;
+      }
+      if (!['admin','teacher','student'].includes(profile.role)) {
+        frame('<section class="auth-card"><h2>نقش حساب مشخص نیست</h2>' +
+          message('پروفایل خوانده شد، اما نقش حساب در سامانه معتبر نیست. مدیر باید مقدار role را در جدول profiles بررسی کند.','auth-error') +
+          '<button class="auth-btn" id="role-signout">خروج از حساب</button></section>');
+        document.getElementById('role-signout').onclick = signOut;
+        return;
+      }
+      if (profile.role === 'admin') return adminPanel();
+      launchApp(profile);
+    } catch (error) {
+      window.clearTimeout(timeoutId);
+      const timedOut = controller.signal.aborted || error?.name === 'AbortError';
+      const code = error?.code ? ' (' + error.code + ')' : '';
+      let explanation = 'در دریافت اطلاعات پروفایل حساب خطایی رخ داد.';
+      if (timedOut) {
+        explanation = 'درخواست خواندن پروفایل پس از ۱۵ ثانیه پاسخ نگرفت. ارتباط Supabase یا پاسخ‌دهی پایگاه داده باید بررسی شود.';
+      } else if (error?.code === 'PGRST116' || error?.code === 'PROFILE_NOT_FOUND') {
+        explanation = 'برای این حساب، پروفایل متناظر پیدا نشد. وجود ردیف کاربر در جدول public.profiles و Trigger ثبت‌نام باید بررسی شود.';
+      } else if (error?.code === '42501') {
+        explanation = 'دسترسی خواندن پروفایل رد شد. مجوزها و سیاست RLS جدول public.profiles باید بررسی شوند.';
+      } else if (error?.code === '42P01') {
+        explanation = 'جدول public.profiles پیدا نشد. وضعیت migration پایه باید بررسی شود.';
+      } else if (String(error?.message || '').toLowerCase().includes('failed to fetch')) {
+        explanation = 'مرورگر نتوانست به سرویس Supabase وصل شود. وضعیت پروژه و اتصال شبکه را بررسی کنید.';
+      }
+
+      const detail = (error?.message || String(error || 'Unknown error')) + code;
+      frame('<section class="auth-card"><h2>بررسی حساب تکمیل نشد</h2>' +
+        message(explanation,'auth-error') +
+        '<p class="auth-muted" style="direction:ltr;text-align:left;overflow-wrap:anywhere">جزئیات فنی: ' + esc(detail) + '</p>' +
+        '<div class="auth-actions"><button class="auth-btn" id="retry-profile">تلاش مجدد</button><button class="auth-btn" id="profile-signout">خروج از حساب</button></div></section>');
+      document.getElementById('retry-profile').onclick = () => loadProfile(user);
+      document.getElementById('profile-signout').onclick = signOut;
     }
-    currentProfile = profile;
-    if (profile.approval_status !== 'approved') {
-      frame(`<section class="auth-card"><h2>درخواست شما ثبت شده است</h2>${message(profile.approval_status === 'rejected' ? 'درخواست عضویت شما تأیید نشده است. برای پیگیری با استاد تماس بگیرید.' : 'درخواست عضویت شما ثبت شده و در انتظار بررسی مدیر سامانه است. اگر هنوز ایمیل را تأیید نکرده‌اید، ابتدا لینک ارسال‌شده را باز کنید.','auth-success')}<p class="auth-muted">نام: ${esc(profile.full_name || user.email)}<br>وضعیت: ${esc(profile.approval_status || 'pending')}</p><button class="auth-btn" id="signout-pending">خروج</button></section>`);
-      document.getElementById('signout-pending').onclick = signOut;
-      return;
-    }
-    if (!['admin','teacher','student'].includes(profile.role)) {
-      await client.auth.signOut();
-      authForm();
-      return;
-    }
-    if (profile.role === 'admin') return adminPanel();
-    launchApp(profile);
   }
 
   function launchApp(profile) {
