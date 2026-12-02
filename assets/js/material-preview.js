@@ -74,6 +74,15 @@
     }[ch]));
   }
 
+  function safeHttpUrl(value) {
+    let parsed;
+    try { parsed = new URL(value); } catch (_) { throw new Error('نشانی منبع معتبر نیست.'); }
+    if (!['https:', 'http:'].includes(parsed.protocol)) {
+      throw new Error('فقط نشانی‌های HTTP و HTTPS برای پیش‌نمایش مجاز هستند.');
+    }
+    return parsed.href;
+  }
+
   async function openMaterialPreview(id) {
     if (busy) return;
     busy = true;
@@ -88,14 +97,14 @@
       if (!material) throw new Error('منبع پیدا نشد یا دسترسی آن آزاد نیست.');
 
       if (material.material_type === 'link' || material.material_type === 'video') {
-        if (!material.external_url) throw new Error('نشانی منبع ثبت نشده است.');
+        const externalUrl = safeHttpUrl(material.external_url || '');
         if (material.material_type === 'link') {
           showPreview(material.title,
             '<div class="htech-preview-message">این منبع در یک وب‌سایت دیگر قرار دارد.<br>' +
-            '<a href="' + escapeHtml(material.external_url) + '" target="_blank" rel="noopener noreferrer">باز کردن منبع در زبانه جدید</a></div>');
+            '<a href="' + escapeHtml(externalUrl) + '" target="_blank" rel="noopener noreferrer">باز کردن منبع در زبانه جدید</a></div>');
         } else {
           showPreview(material.title,
-            '<iframe src="' + escapeHtml(material.external_url) + '" title="' + escapeHtml(material.title) +
+            '<iframe src="' + escapeHtml(externalUrl) + '" title="' + escapeHtml(material.title) +
             '" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>');
         }
         return;
@@ -108,9 +117,7 @@
       const { data: signed, error: signedError } = await client.storage
         .from(BUCKET).createSignedUrl(material.storage_path, 1800);
       if (signedError) throw signedError;
-      const url = signed && signed.signedUrl;
-      if (!url) throw new Error('ساخت لینک امن پیش‌نمایش ناموفق بود.');
-
+      const url = safeHttpUrl(signed && signed.signedUrl);
       const path = material.storage_path.toLowerCase();
       if (path.endsWith('.pdf')) {
         showPreview(material.title,
