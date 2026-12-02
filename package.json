@@ -5,6 +5,6 @@
   "description": "HTech Learn authenticated LMS on GitHub Pages and Supabase",
   "scripts": {
     "test": "node tests/smoke-check.mjs",
-    "check": "node --check assets/js/lms.js && node --check assets/js/auth.js"
+    "check": "node --check assets/js/lms.js && node --check assets/js/auth.js && node --check assets/js/material-preview.js"
   }
 }
