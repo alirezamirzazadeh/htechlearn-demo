@@ -632,6 +632,30 @@
     }
     if(page==='videos')render();
   }
+  const videoIcons = {
+    lock:'<path d="M6 11V7a6 6 0 0 1 12 0v4"/><rect x="4" y="11" width="16" height="11" rx="3"/><path d="M12 15v3"/>',
+    copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+    check:'<path d="m5 12 4 4L19 6"/>',
+    web:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>',
+    download:'<path d="M12 3v12m-5-5 5 5 5-5M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+    windows:'<path d="M3 4l8-1v8H3zm10-1 8-1v9h-8zM3 13h8v8l-8-1zm10 0h8v9l-8-1z"/>',
+    mac:'<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21h8m-4-5v5"/>',
+    android:'<path d="m6 8-2-3m14 3 2-3M4 16h16a1 1 0 0 0 1-1v-1a9 9 0 0 0-18 0v1a1 1 0 0 0 1 1Z"/><path d="M8 12h.01M16 12h.01"/>',
+    linux:'<path d="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2 5 3 3-3 3m5 0h5"/>'
+  };
+  const videoIcon = name => '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+videoIcons[name]+'</svg>';
+  function downloadDialog(){
+    const options=[
+      ['Windows','windows','نسخه دسکتاپ · EXE','https://app.spotplayer.ir/assets/bin/spotplayer/setup.exe'],
+      ['macOS','mac','نسخه دسکتاپ · DMG','https://app.spotplayer.ir/assets/bin/spotplayer/setup.dmg'],
+      ['Android','android','نسخه موبایل · APK','https://app.spotplayer.ir/assets/bin/spotplayer/setup.apk'],
+      ['Linux','linux','به‌زودی · در این دوره غیرفعال','']
+    ];
+    return '<dialog class="video-download-dialog" data-video-download-dialog aria-labelledby="video-download-title" dir="rtl"><div class="video-dialog-head"><div><h3 id="video-download-title">دانلود برنامه SpotPlayer</h3><p>سیستم‌عامل دستگاه خود را انتخاب کنید.</p></div><button type="button" class="video-dialog-close" data-action="video-download-close" aria-label="بستن پنجره" autofocus>×</button></div><div class="video-platform-grid">'+options.map(([name,icon,sub,url])=>{
+      const inner='<span class="video-platform-icon">'+videoIcon(icon)+'</span><span class="video-platform-copy"><strong dir="ltr">'+name+'</strong><small>'+sub+'</small></span><span class="video-platform-arrow">'+(url?videoIcon('download'):'—')+'</span>';
+      return url?'<a class="video-platform" href="'+url+'" target="_blank" rel="noopener noreferrer">'+inner+'</a>':'<div class="video-platform unavailable" aria-disabled="true">'+inner+'</div>';
+    }).join('')+'</div><p class="video-dialog-note">لینک‌های دریافت برنامه مستقیماً از وب‌سایت رسمی اسپات‌پلیر هستند.</p></dialog>';
+  }
   function videoPage() {
     const title=isStaff()?'مدیریت دوره‌های ویدئویی':'ویدئوهای آموزشی';
     const head=heading(title,isStaff()?'اتصال کلاس به اسپات‌پلیر و مدیریت لایسنس اختصاصی دانشجویان.':'دریافت لایسنس اختصاصی و مشاهده محتوای آزادشده در اسپات‌پلیر.');
@@ -677,9 +701,8 @@
     if(l.state!=='issued')return out+empty(stateLabels[l.state]||'در انتظار آماده‌سازی لایسنس');
     if(!l.license_key)return out+card('لایسنس اختصاصی','لایسنس صادر شده است.',empty('هنوز محتوایی برای شما آزاد نشده است.'));
     return out+card('لایسنس اختصاصی شما','این لایسنس شخصی است؛ آن را با دیگران به اشتراک نگذارید.',
-      '<label>کلید لایسنس<textarea readonly dir="ltr" data-video-key>'+esc(l.license_key)+'</textarea></label>'+
-      '<div class="lms-card-actions">'+actionBtn('کپی لایسنس','video-copy','','primary')+
-      '<a class="lms-btn" href="https://app.spotplayer.ir/" target="_blank" rel="noopener noreferrer">نسخه وب اسپات‌پلیر</a>'+ '<a class="lms-btn" href="https://spotplayer.ir/" target="_blank" rel="noopener noreferrer">دانلود برنامه دستگاه</a></div>'+
+      '<div class="video-license-box"><span class="video-license-lock">'+videoIcon('lock')+'</span><div class="video-license-details"><strong>کلید لایسنس اختصاصی</strong><span class="video-license-mask" aria-label="کلید مخفی است" dir="ltr">•••• •••• •••• ••••</span></div><button type="button" class="video-button video-copy-button" data-action="video-copy">'+videoIcon('copy')+'<span>کپی لایسنس</span></button></div>'+
+      '<div class="video-quick-actions"><a class="video-button video-web-button" href="https://app.spotplayer.ir/" target="_blank" rel="noopener noreferrer">'+videoIcon('web')+'<span>نسخه وب اسپات‌پلیر</span><span class="video-external" aria-hidden="true">↗</span></a><button type="button" class="video-button video-download-button" data-action="video-download-open" aria-haspopup="dialog">'+videoIcon('download')+'<span>دانلود برنامه SpotPlayer</span></button></div>'+downloadDialog()+
       '<p>همین لایسنس برای نسخه وب و دستگاه‌های مجاز قابل استفاده است. برای استفاده آفلاین، ابتدا در برنامه دستگاه فعال‌سازی و دانلود محتوای مجاز را انجام دهید.</p>'+(l.access_limit==='0'?'<div class="lms-note">لایسنس شما آماده است؛ هنوز محتوایی برای این لایسنس آزاد نشده است.</div>':''));
   }
 
@@ -687,8 +710,27 @@
     if(videoBusy)return;
     const classId=selectedClassId;
     if(action==='video-copy'){
-      const el=$('[data-video-key]'); if(!el)return;
-      try{await navigator.clipboard.writeText(el.value);toast('لایسنس کپی شد.');}catch{el.select();toast('کلید انتخاب شد؛ Ctrl+C را بزنید.');}
+      const key=videoData?.license?.license_key;
+      if(!isStudent()||!key)return;
+      try{
+        if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');
+        await navigator.clipboard.writeText(key);
+      }catch{
+        const t=document.createElement('textarea');t.value=key;t.setAttribute('readonly','');t.setAttribute('aria-hidden','true');t.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(t);
+        let copied=false;try{t.select();copied=document.execCommand('copy');}catch{}finally{t.remove();button.focus();}
+        if(!copied){toast('کپی لایسنس انجام نشد؛ دسترسی کلیپ‌بورد مرورگر را بررسی کنید.');return;}
+      }
+      button.innerHTML=videoIcon('check')+'<span>کپی شد</span>';button.classList.add('is-copied');toast('لایسنس کپی شد.');
+      clearTimeout(button._copyTimer);button._copyTimer=setTimeout(()=>{if(button.isConnected){button.innerHTML=videoIcon('copy')+'<span>کپی لایسنس</span>';button.classList.remove('is-copied');}},2200);
+      return;
+    }
+    if(action==='video-download-open'){
+      const dlg=$('[data-video-download-dialog]');if(!isStudent()||!dlg)return;
+      if(!dlg.open){dlg.showModal();dlg.addEventListener('click',e=>{if(e.target!==dlg)return;const b=dlg.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dlg.close();});}
+      return;
+    }
+    if(action==='video-download-close'){
+      $('[data-video-download-dialog]')?.close();
       return;
     }
     if(action==='video-refresh'){await loadVideo();return;}
