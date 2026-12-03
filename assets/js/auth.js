@@ -79,6 +79,12 @@
     .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
   const normalizeStudentCode = value => normalizeDigits(value).trim();
+  const validNationalCode = value => {
+    const s=normalizeDigits(value).trim();
+    if(!/^\d{10}$/.test(s)||/^(\d)\1{9}$/.test(s))return false;
+    const r=[...s.slice(0,9)].reduce((sum,d,i)=>sum+Number(d)*(10-i),0)%11;
+    return Number(s[9])===(r<2?r:11-r);
+  };
   const normalizeIranPhone = value => {
     let phone = normalizeDigits(value).replace(/[^\d+]/g, '');
     if (phone.startsWith('+98')) phone = '0' + phone.slice(3);
@@ -93,8 +99,10 @@
     if (lower.includes('user already registered') || lower.includes('already been registered') || lower.includes('user_already_exists')) {
       return 'این ایمیل قبلاً ثبت‌نام شده است. از بخش ورود یا بازیابی رمز عبور استفاده کنید.';
     }
+    if(raw.includes('INVALID_NATIONAL_CODE'))return 'کد ملی معتبر وارد کنید.';
+    if(raw.includes('NATIONAL_CODE_UNAVAILABLE'))return 'ثبت کد ملی امکان‌پذیر نیست. با مدیر سامانه تماس بگیرید.';
     if (raw.includes('STUDENT_CODE_ALREADY_EXISTS') || error?.code === '23505' || lower.includes('database error saving new user')) {
-      return 'ثبت‌نام در پایگاه داده تکمیل نشد. ممکن است کد دانشجویی قبلاً ثبت شده باشد. کد را بررسی کنید؛ اگر مشکل ادامه داشت، با مدیر سامانه تماس بگیرید و با ایمیل دیگری ثبت‌نام نکنید.';
+      return 'ثبت‌نام در پایگاه داده تکمیل نشد. ممکن است کد دانشجویی یا کد ملی نامعتبر یا تکراری باشد. اطلاعات را بررسی و صفحه را به‌روزرسانی کنید؛ اگر مشکل ادامه داشت، با مدیر سامانه تماس بگیرید و با ایمیل دیگری ثبت‌نام نکنید.';
     }
     if (lower.includes('signup is disabled') || lower.includes('signups not allowed') || lower.includes('signups are disabled')) {
       return 'ثبت‌نام عمومی در سرویس احراز هویت غیرفعال است. مدیر باید امکان ثبت‌نام کاربران جدید را در تنظیمات Auth فعال کند.';
@@ -152,6 +160,7 @@
           ${signup ? `
             <label for="full_name">نام و نام خانوادگی</label><input id="full_name" name="full_name" required maxlength="120" autocomplete="name">
             <label for="student_code">کد دانشجویی</label><input id="student_code" name="student_code" required maxlength="40" autocomplete="off">
+            <label for="national_code">کد ملی <span aria-hidden="true">*</span></label><input id="national_code" name="national_code" type="text" inputmode="numeric" dir="ltr" required minlength="10" maxlength="10" pattern="[0-9]{10}" autocomplete="off" placeholder="کد ملی ۱۰ رقمی"><p class="auth-muted" style="font-size:11px">برای ورود آتی با کد ملی؛ شماره در فهرست دانشجویان نمایش داده نمی‌شود.</p>
             <label for="phone">شماره همراه</label><input id="phone" name="phone" type="tel" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxxx یا +989xxxxxxxxx">
           ` : ''}
           <label for="email">ایمیل</label><input id="email" name="email" type="email" required autocomplete="email">
@@ -164,6 +173,8 @@
     document.getElementById('tab-login').onclick = () => { mode='login'; authForm(); };
     document.getElementById('tab-signup').onclick = () => { mode='signup'; authForm(); };
     document.getElementById('auth-form').onsubmit = submitAuth;
+    const nationalInput=document.getElementById('national_code');
+    if(nationalInput)nationalInput.addEventListener('input',()=>{nationalInput.value=normalizeDigits(nationalInput.value).replace(/[^0-9]/g,'').slice(0,10);});
     const codeInput = document.getElementById('student_code');
     if (codeInput) codeInput.addEventListener('input', () => {
       codeInput.value = normalizeDigits(codeInput.value);
@@ -226,6 +237,8 @@
       if (mode === 'signup') {
         const fullName = String(form.get('full_name') || '').trim();
         const studentCode = normalizeStudentCode(form.get('student_code'));
+        const nationalCode=normalizeDigits(form.get('national_code')).trim();
+        if(!validNationalCode(nationalCode))throw new Error('کد ملی ۱۰ رقمی معتبر وارد کنید.');
         const phone = normalizeIranPhone(form.get('phone'));
         if (fullName.length < 3) throw new Error('نام و نام خانوادگی را کامل وارد کنید.');
         if (!studentCode) throw new Error('کد دانشجویی را وارد کنید.');
@@ -236,7 +249,7 @@
           email, password,
           options: {
             emailRedirectTo: SITE_URL,
-            data: { full_name: fullName, student_code: studentCode, phone }
+            data: { full_name: fullName, student_code: studentCode, phone, national_code:nationalCode }
           }
         });
         if (error) throw error;
