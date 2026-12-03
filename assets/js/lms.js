@@ -12,6 +12,7 @@
   let selectedClassId = '';
   let selectedStudentId = '';
   let busy = false;
+  let videoData = null, videoError = '', videoRequest = 0, videoBusy = false;
   let data = {
     email: '', classes: [], courses: [], universities: [], terms: [],
     enrollments: [], profiles: [], sessions: [], materials: [],
@@ -83,11 +84,11 @@
   };
   const nav = () => isStaff() ? [
     ['dashboard','▦','داشبورد'],['classes','▣','مدیریت کلاس‌ها'],['students','♙','دانشجویان'],
-    ['sessions','◷','جلسات آموزشی'],['materials','▤','منابع آموزشی'],['assignments','✓','مدیریت تکالیف'],
+    ['sessions','◷','جلسات آموزشی'],['materials','▤','منابع آموزشی'],['videos','▷','مدیریت دوره‌های ویدئویی'],['assignments','✓','مدیریت تکالیف'],
     ['submissions','⇧','بررسی تکالیف ارسالی'],['exams','▧','مدیریت آزمون‌ها'],['exam-review','✓','بررسی پاسخ آزمون‌ها'],
     ['messages','✉','پیام به دانشجو'],['reports','▥','پیشرفت دانشجو']
   ] : [
-    ['dashboard','▦','داشبورد'],['classes','▣','کلاس‌های من'],['materials','▤','منابع آموزشی'],
+    ['dashboard','▦','داشبورد'],['classes','▣','کلاس‌های من'],['materials','▤','منابع آموزشی'],['videos','▷','ویدئوهای آموزشی'],
     ['assignments','✓','تکالیف من'],['exams','▧','آزمون‌های من'],['messages','✉','پیام به استاد'],
     ['notes','▤','یادداشت‌ها'],['bookmarks','☆','نشان‌شده‌ها'],['stats','▥','پیشرفت من'],
     ['assistant','✦','دستیار یادگیری'],['profile','♙','پروفایل من']
@@ -604,12 +605,127 @@
         '</b></div><div><small>وضعیت حساب</small><b>تأییدشده</b></div></div>');
   }
 
+  async function videoCall(action,classId,extra={}) {
+    const result = await client.functions.invoke('spotplayer-lms',{body:{action,class_id:classId,...extra}});
+    if (result.error) {
+      let message = result.error.message;
+      try { const body = await result.error.context.json(); message = body.error || message; } catch {}
+      throw new Error(message || 'ارتباط با سرویس ویدئو ناموفق بود.');
+    }
+    if (!result.data || !result.data.success) throw new Error(result.data?.error || 'پاسخ سرویس نامعتبر است.');
+    return result.data;
+  }
+
+  async function loadVideo() {
+    const seq=++videoRequest;
+    const id=selectedClassId || data.classes[0]?.id || '';
+    selectedClassId=id; videoData=null; videoError='';
+    if(page==='videos')render();
+    if(!id)return;
+    try {
+      const result=await videoCall('list',id);
+      if(seq!==videoRequest || page!=='videos' || selectedClassId!==id)return;
+      videoData=result;
+    } catch(e) {
+      if(seq!==videoRequest || page!=='videos' || selectedClassId!==id)return;
+      videoError=e.message;
+    }
+    if(page==='videos')render();
+  }
+  function videoPage() {
+    const title=isStaff()?'مدیریت دوره‌های ویدئویی':'ویدئوهای آموزشی';
+    const head=heading(title,isStaff()?'اتصال کلاس به اسپات‌پلیر و مدیریت لایسنس اختصاصی دانشجویان.':'دریافت لایسنس اختصاصی و مشاهده محتوای آزادشده در اسپات‌پلیر.');
+    if(!data.classes.length)return head+empty('کلاس فعالی وجود ندارد.');
+    const id=selectedClassId || data.classes[0].id;
+    let out=head+select('انتخاب کلاس','video_class',classOptions(),'data-change="video-class" value="'+esc(id)+'"');
+    if(videoError)return out+card('خطا در دریافت اطلاعات','',empty(videoError)+actionBtn('تلاش دوباره','video-refresh','',''));
+    if(!videoData)return out+empty('در حال دریافت اطلاعات دوره…');
+    const cfg=videoData.config;
+    const stateLabels={pending:'در حال صدور',issued:'صادر شده',updating:'در حال تغییر',needs_review:'نیازمند بررسی دستی'};
+    if(isStaff()){
+      if(profile.role==='admin'){
+        out+=card('اتصال به اسپات‌پلیر','هر دوره به یک کلاس متصل می‌شود. صدور واقعی ممکن است هزینه داشته باشد.',
+          formStart('video-config')+
+          field('شناسه دوره SpotPlayer','spot_course_id','text','required pattern="[0-9a-f]{24}" value="'+esc(cfg?.spot_course_id||'')+'" '+(cfg?'readonly':''))+
+          '<label class="lms-check"><input type="checkbox" name="auto_issue" '+(cfg?.auto_issue?'checked':'')+'> صدور خودکار لایسنس واقعی هنگام افزودن دانشجوی جدید به این کلاس</label>'+
+          formEnd('ذخیره تنظیمات'));
+      }else if(cfg)out+=card('دوره متصل','شناسه: '+cfg.spot_course_id, statusTag(cfg.auto_issue?'صدور خودکار فعال':'صدور دستی','blue'));
+      if(!cfg)return out+empty('هنوز دوره‌ای به این کلاس متصل نشده است.');
+      const students=videoData.students||[];
+      const eligible=students.filter(e=>e.status==='active'&&!e.license&&byId(data.profiles,e.student_id)?.approval_status==='approved');
+      const rows=students.map(e=>{
+        const p=byId(data.profiles,e.student_id),l=e.license;
+        let buttons='';
+        if(!l&&e.status==='active'&&p?.approval_status==='approved')buttons=actionBtn('صدور لایسنس','video-issue',e.student_id,'primary');
+        if(l?.state==='issued'){
+          if(e.status==='active')buttons+=actionBtn('تنظیم دسترسی','video-access',e.student_id,'');
+          if(l.access_limit!=='0')buttons+=actionBtn('قطع دسترسی','video-revoke',e.student_id,'');
+        }
+        return '<tr><td>'+esc(studentName(e.student_id))+'</td><td>'+esc(p?.student_code||'—')+'</td><td>'+statusTag(e.status==='active'?'عضو فعال':'تعلیق','blue')+'</td><td>'+statusTag(l?stateLabels[l.state]||l.state:'صادر نشده',l?.state==='issued'?'green':'amber')+'</td><td>'+esc(l?.access_limit??'—')+'</td><td><div class="lms-card-actions">'+buttons+'</div></td></tr>';
+      }).join('');
+      return out+card('لایسنس‌های دانشجویان','حد دسترسی ۰ یعنی بدون محتوا؛ ۱- یعنی تمام محتوا. صدور اولیه با حد دسترسی صفر انجام می‌شود.',
+        (eligible.length?actionBtn('صدور برای '+fa(eligible.length)+' دانشجوی بدون لایسنس','video-batch','','primary'):'')+
+        '<div class="lms-table-wrap"><table><thead><tr><th>دانشجو</th><th>کد دانشجویی</th><th>عضویت</th><th>لایسنس</th><th>حد دسترسی</th><th>عملیات</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+        (!rows?empty('دانشجویی عضو کلاس نیست.'):'')+
+        '<div class="lms-note">واترمارک از شماره همراه ثبت‌شده دانشجو دریافت می‌شود. در صورت نتیجه نامشخص، صدور مجدد خودکار انجام نمی‌شود. قطع دسترسی در اسپات‌پلیر ممکن است برای دستگاه‌های آفلاین با تأخیر اعمال شود.</div>');
+    }
+    if(!cfg)return out+empty('هنوز دوره ویدئویی برای این کلاس تعریف نشده است.');
+    const l=videoData.license;
+    if(!l)return out+empty('لایسنس اختصاصی شما هنوز صادر نشده است.');
+    if(l.state!=='issued')return out+empty(stateLabels[l.state]||'در انتظار آماده‌سازی لایسنس');
+    if(!l.license_key)return out+card('لایسنس اختصاصی','لایسنس صادر شده است.',empty('هنوز محتوایی برای شما آزاد نشده است.'));
+    return out+card('لایسنس اختصاصی شما','این لایسنس شخصی است؛ آن را با دیگران به اشتراک نگذارید.',
+      '<label>کلید لایسنس<textarea readonly dir="ltr" data-video-key>'+esc(l.license_key)+'</textarea></label>'+
+      '<div class="lms-card-actions">'+actionBtn('کپی لایسنس','video-copy','','primary')+
+      '<a class="lms-btn" href="https://spotplayer.ir/" target="_blank" rel="noopener noreferrer">دانلود و راهنمای اسپات‌پلیر</a></div>'+
+      '<p>لایسنس را در برنامه اسپات‌پلیر وارد کنید تا محتوای مجاز دوره نمایش داده شود.</p>');
+  }
+
+  async function videoAction(action,id,button) {
+    if(videoBusy)return;
+    const classId=selectedClassId;
+    if(action==='video-copy'){
+      const el=$('[data-video-key]'); if(!el)return;
+      try{await navigator.clipboard.writeText(el.value);toast('لایسنس کپی شد.');}catch{el.select();toast('کلید انتخاب شد؛ Ctrl+C را بزنید.');}
+      return;
+    }
+    if(action==='video-refresh'){await loadVideo();return;}
+    if(!isStaff()||!videoData?.config)return;
+    let list=[],limit='';
+    if(action==='video-batch'){
+      list=(videoData.students||[]).filter(e=>e.status==='active'&&!e.license&&byId(data.profiles,e.student_id)?.approval_status==='approved').map(e=>e.student_id);
+      if(!list.length||!confirm('صدور '+list.length+' لایسنس واقعی ممکن است هزینه داشته باشد. ادامه می‌دهید؟'))return;
+    }else if(action==='video-issue'){
+      if(!confirm('صدور لایسنس واقعی برای '+studentName(id)+' ممکن است هزینه داشته باشد. ادامه می‌دهید؟'))return;
+      list=[id];
+    }else if(action==='video-access'||action==='video-revoke'){
+      if(action==='video-revoke'){if(!confirm('دسترسی ویدئویی '+studentName(id)+' قطع شود؟'))return;limit='0';}
+      else {
+        const old=videoData.students.find(e=>e.student_id===id)?.license?.access_limit||'0';
+        const value=prompt('حد دسترسی را وارد کنید: 0 بدون دسترسی، -1 تمام محتوا، یا مثلاً 1-3 برای ویدئوهای اول تا سوم.',old);
+        if(value===null)return;
+        limit=value.trim().replace(/[۰-۹٠-٩]/g,d=>'0123456789'['۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d)%10]);
+        if(!/^(0|-1|[1-9][0-9]{0,3}|[1-9][0-9]{0,3}-[1-9][0-9]{0,3})$/.test(limit)){toast('حد دسترسی نامعتبر است.');return;}
+      }
+    }else return;
+    videoBusy=true;button.disabled=true;
+    try{
+      if(list.length){
+        let ok=0,failed=0;
+        for(const student_id of list){try{await videoCall('issue',classId,{student_id});ok++;}catch(e){failed++;if(list.length===1)throw e;}}
+        toast('نتیجه صدور: '+fa(ok)+' درخواست موفق، '+fa(failed)+' نیازمند بررسی.');
+      }else{await videoCall('set_access',classId,{student_id:id,limit});toast('حد دسترسی به‌روز شد.');}
+    }catch(e){toast(e.message);}
+    finally{videoBusy=false;if(page==='videos'&&selectedClassId===classId)await loadVideo();}
+  }
+
   function pageBody() {
     if (page === 'dashboard') return dashboard();
     if (page === 'classes') return classesPage();
     if (page === 'students' && isStaff()) return studentsPage();
     if (page === 'sessions' && isStaff()) return sessionsPage();
     if (page === 'materials') return materialsPage();
+    if (page === 'videos') return videoPage();
     if (page === 'assignments') return assignmentsPage();
     if (page === 'submissions' && isStaff()) return submissionsPage();
     if (page === 'exams') return examsPage();
@@ -651,7 +767,7 @@
   async function refresh() {
     try {
       await loadData();
-      render();
+      if(page==='videos') await loadVideo(); else render();
       toast('اطلاعات به‌روز شد.');
     } catch (e) {
       toast('به‌روزرسانی ناموفق بود: ' + e.message);
@@ -677,6 +793,12 @@
     const v = name => String(f.get(name) || '').trim();
     try {
       switch (form.dataset.form) {
+        case 'video-config': {
+          const auto_issue=f.has('auto_issue');
+          if(auto_issue&&!videoData?.config?.auto_issue&&!confirm('صدور خودکار لایسنس واقعی برای دانشجویان جدید فعال می‌شود و ممکن است هزینه داشته باشد. تأیید می‌کنید؟')){if(button){button.disabled=false;button.textContent='ذخیره تنظیمات';}return;}
+          await videoCall('configure',selectedClassId,{spot_course_id:v('spot_course_id'),auto_issue});
+          toast('تنظیمات دوره ذخیره شد.'); await loadVideo(); return;
+        }
         case 'create-class': {
           const university = v('university_name') ? await createOrGet('universities','name',v('university_name'),{created_by:profile.id}) : null;
           const courseRows = await run(client.from('courses').select('*').ilike('code',v('course_code')).limit(1));
@@ -707,7 +829,10 @@
           await run(client.from('class_enrollments').insert(fresh.map(id => ({
             class_id:classId,student_id:id,status:'active',enrolled_by:profile.id
           }))));
-          toast(fa(fresh.length) + ' دانشجو به کلاس اضافه شد.');
+          let videoFailed=0,videoIssued=0;
+          for(const student_id of fresh){try{const result=await videoCall('auto',classId,{student_id});if(!result.skipped&&!result.existing)videoIssued++;}catch{videoFailed++;}}
+          toast(fa(fresh.length)+' دانشجو به کلاس اضافه شد.'+(videoIssued?' لایسنس: '+fa(videoIssued):'')+(videoFailed?'؛ '+fa(videoFailed)+' درخواست ویدئو نیازمند بررسی است.':''));
+
           break;
         }
         case 'create-session': {
@@ -856,6 +981,7 @@
     const el = event.target;
     const kind = el && el.dataset ? el.dataset.change : '';
     if (!kind) return;
+    if (kind === 'video-class') {selectedClassId=el.value;loadVideo();return;}
     if (kind === 'class' || kind === 'session-class' || kind === 'message-class') {
       selectedClassId = el.value;
       render();
@@ -871,7 +997,9 @@
       if (action === 'navigate') {
         page = id;
         selectedClassId = '';
-        render();
+        if(page==='videos')await loadVideo();else {videoData=null;videoRequest++;render();}
+      } else if (action.startsWith('video-')) {
+        await videoAction(action,id,button);
       } else if (action === 'menu') {
         $('#lms-sidebar').classList.toggle('open');
       } else if (action === 'refresh') {
