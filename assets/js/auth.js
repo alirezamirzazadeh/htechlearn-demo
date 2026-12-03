@@ -128,7 +128,7 @@
       <div class="auth-shell" dir="rtl">
         <aside class="auth-aside">
           <div class="auth-brand"><div class="auth-brand-logo-frame"><img class="auth-brand-logo" src="https://alirezamirzazadeh.ir/wp-content/uploads/2026/08/ChatGPT-Image-Aug-28-2026-02_13_56-AM.png" alt="A. Mirzazadeh Accountant"></div><small>سامانه آموزشی دکتر علیرضا میرزازاده</small></div>
-          <div><h1>آموزش، منظم‌تر.<br>یادگیری، ماندگارتر.</h1>
+          <div><h1>آموزش، منظم‌تر<br>یادگیری، ماندگارتر</h1>
             <p>محیط یکپارچه مدیریت کلاس‌ها، منابع آموزشی و ارتباط استاد و دانشجو.</p></div>
           <div class="auth-foot">طراحی و توسعه: H Tech</div>
         </aside>
