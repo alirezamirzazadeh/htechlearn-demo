@@ -644,12 +644,12 @@
     const stateLabels={pending:'در حال صدور',issued:'صادر شده',updating:'در حال تغییر',needs_review:'نیازمند بررسی دستی'};
     if(isStaff()){
       if(profile.role==='admin'){
-        out+=card('اتصال به اسپات‌پلیر','هر دوره به یک کلاس متصل می‌شود. صدور واقعی ممکن است هزینه داشته باشد.',
+        out+=card('اتصال به اسپات‌پلیر','هر دوره به یک کلاس متصل می‌شود. دانشجو می‌تواند مستقیماً لایسنس خود را دریافت کند. صدور واقعی ممکن است هزینه داشته باشد.',
           formStart('video-config')+
           field('شناسه دوره SpotPlayer','spot_course_id','text','required pattern="[0-9a-f]{24}" value="'+esc(cfg?.spot_course_id||'')+'" '+(cfg?'readonly':''))+
           '<label class="lms-check"><input type="checkbox" name="auto_issue" '+(cfg?.auto_issue?'checked':'')+'> صدور خودکار لایسنس واقعی هنگام افزودن دانشجوی جدید به این کلاس</label>'+
           formEnd('ذخیره تنظیمات'));
-      }else if(cfg)out+=card('دوره متصل','شناسه: '+cfg.spot_course_id, statusTag(cfg.auto_issue?'صدور خودکار فعال':'صدور دستی','blue'));
+      }else if(cfg)out+=card('دوره متصل','شناسه: '+cfg.spot_course_id, statusTag('درخواست مستقیم دانشجو فعال','green')+(cfg.auto_issue?statusTag('صدور هنگام تخصیص نیز فعال','blue'):''));
       if(!cfg)return out+empty('هنوز دوره‌ای به این کلاس متصل نشده است.');
       const students=videoData.students||[];
       const eligible=students.filter(e=>e.status==='active'&&!e.license&&byId(data.profiles,e.student_id)?.approval_status==='approved');
@@ -671,14 +671,14 @@
     }
     if(!cfg)return out+empty('هنوز دوره ویدئویی برای این کلاس تعریف نشده است.');
     const l=videoData.license;
-    if(!l)return out+empty('لایسنس اختصاصی شما هنوز صادر نشده است.');
+    if(!l)return out+card('دریافت لایسنس اختصاصی','برای این کلاس فقط یک بار لایسنس اختصاصی ایجاد می‌شود.', '<p>با انتخاب دکمه زیر لایسنس شما به‌صورت خودکار صادر می‌شود. نیازی به درخواست از استاد نیست.</p>'+actionBtn('دریافت لایسنس اختصاصی','video-self-issue','','primary'));
     if(l.state!=='issued')return out+empty(stateLabels[l.state]||'در انتظار آماده‌سازی لایسنس');
     if(!l.license_key)return out+card('لایسنس اختصاصی','لایسنس صادر شده است.',empty('هنوز محتوایی برای شما آزاد نشده است.'));
     return out+card('لایسنس اختصاصی شما','این لایسنس شخصی است؛ آن را با دیگران به اشتراک نگذارید.',
       '<label>کلید لایسنس<textarea readonly dir="ltr" data-video-key>'+esc(l.license_key)+'</textarea></label>'+
       '<div class="lms-card-actions">'+actionBtn('کپی لایسنس','video-copy','','primary')+
       '<a class="lms-btn" href="https://spotplayer.ir/" target="_blank" rel="noopener noreferrer">دانلود و راهنمای اسپات‌پلیر</a></div>'+
-      '<p>لایسنس را در برنامه اسپات‌پلیر وارد کنید تا محتوای مجاز دوره نمایش داده شود.</p>');
+      '<p>لایسنس را در برنامه اسپات‌پلیر وارد کنید تا محتوای مجاز دوره نمایش داده شود.</p>'+(l.access_limit==='0'?'<div class="lms-note">لایسنس شما آماده است؛ هنوز محتوایی برای این لایسنس آزاد نشده است.</div>':''));
   }
 
   async function videoAction(action,id,button) {
@@ -690,6 +690,14 @@
       return;
     }
     if(action==='video-refresh'){await loadVideo();return;}
+    if(action==='video-self-issue'){
+      if(!isStudent()||!videoData?.config||videoData.license)return;
+      videoBusy=true;button.disabled=true;button.textContent='در حال صدور لایسنس…';
+      try{await videoCall('self_issue',classId);toast('درخواست لایسنس ثبت شد.');}
+      catch(e){toast(e.message);}
+      finally{videoBusy=false;if(page==='videos'&&selectedClassId===classId)await loadVideo();}
+      return;
+    }
     if(!isStaff()||!videoData?.config)return;
     let list=[],limit='';
     if(action==='video-batch'){
