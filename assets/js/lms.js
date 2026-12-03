@@ -15,6 +15,7 @@
   let nationalCodeStatus = null;
   let ownNationalCode = null;
   let nationalCodeReadError = false;
+  let phoneVerified=false, phoneSmsReady=false, phoneOtpUntil=0, phoneResendAt=0, phoneOtpTimer=null;
   let videoData = null, videoError = '', videoRequest = 0, videoBusy = false;
   let data = {
     email: '', classes: [], courses: [], universities: [], terms: [],
@@ -142,6 +143,8 @@
     if(page==='profile')await loadOwnNationalCode();else ownNationalCode=null;
     const auth = await client.auth.getUser();
     data.email = auth.data && auth.data.user ? auth.data.user.email : '';
+    updatePhoneStatus(auth.data?.user);
+    if(page==='profile')await loadPhoneSettings();
     if (!selectedClassId || !data.classes.some(c => c.id === selectedClassId)) {
       selectedClassId = data.classes[0] ? data.classes[0].id : '';
     }
@@ -634,13 +637,51 @@
       formStart('register-national-code')+'<label>کد ملی ۱۰ رقمی<input name="national_code" type="text" data-national-code inputmode="numeric" dir="ltr" required minlength="10" maxlength="10" pattern="[0-9]{10}" autocomplete="off" placeholder="کد ملی"></label>'+
       '<p>کد را با دقت وارد کنید؛ پس از ثبت فقط در پروفایل خودتان نمایش داده می‌شود و قابل تغییر مستقیم نیست. اگر قبلاً کد را ثبت کرده‌اید، همان کد را دوباره وارد کنید.</p>'+formEnd('ثبت کد ملی'));
   }
+  function registeredPhone(){
+    const v=String(profile?.phone||'');
+    return /^09[0-9]{9}$/.test(v)?'+98'+v.slice(1):'';
+  }
+  function updatePhoneStatus(user){
+    const phone=registeredPhone();
+    phoneVerified=!!phone&&user?.id===profile?.id&&!!user.phone_confirmed_at&&String(user.phone||'').replace(/^\+/,'')===phone.slice(1);
+    if(phoneVerified)phoneOtpUntil=phoneResendAt=0;
+  }
+  async function loadPhoneSettings(){
+    phoneSmsReady=false;
+    const id=profile?.id;
+    try{
+      const auth=await client.auth.getUser();
+      if(page!=='profile'||id!==profile?.id)return;
+      updatePhoneStatus(auth.data?.user);
+      const result=await client.functions.invoke('htech-identifier-login',{body:{action:'status'}});
+      if(page==='profile'&&id===profile?.id&&!result.error)phoneSmsReady=result.data?.sms===true;
+    }catch{}
+  }
+  function phoneClock(){
+    const node=$('[data-phone-clock]'),send=$('[data-phone-send]'),verify=$('[data-phone-verify]');
+    if(!node||page!=='profile'){clearInterval(phoneOtpTimer);phoneOtpTimer=null;return;}
+    const wait=Math.max(0,Math.ceil((phoneResendAt-Date.now())/1000)),remaining=Math.max(0,Math.ceil((phoneOtpUntil-Date.now())/1000));
+    node.textContent=phoneOtpUntil?(remaining?'اعتبار کد: '+remaining+' ثانیه':'مهلت کد پایان یافت؛ کد جدید دریافت کنید.'):'';
+    if(send){send.disabled=busy||!phoneSmsReady||wait>0;send.textContent=wait?'ارسال مجدد پس از '+wait+' ثانیه':phoneOtpUntil?'ارسال مجدد کد':'ارسال کد تأیید';}
+    if(verify)verify.disabled=busy||remaining===0;
+  }
+  function phoneCard(){
+    const phone=registeredPhone();
+    if(phoneVerified)return card('تأیید شماره همراه','شماره همراه شما برای ورود امن تأیید شده است.',statusTag('تأیید شده','green'));
+    if(!phone)return card('تأیید شماره همراه','',empty('شماره همراه معتبر در حساب ثبت نشده است؛ با مدیر سامانه تماس بگیرید.'));
+    return card('تأیید شماره همراه','برای ورود با شماره همراه یا کد ملی، ابتدا همین شماره را تأیید کنید.',
+      '<p dir="ltr" style="text-align:right;font-weight:700">'+esc(profile.phone)+'</p>'+statusTag('تأیید نشده','amber')+
+      (!phoneSmsReady?'<p class="lms-note">ارسال پیامک در حال آماده‌سازی است. فعلاً نیازی به اقدام شما نیست.</p>':
+      '<div class="lms-card-actions"><button type="button" class="lms-btn primary" data-action="phone-send" data-phone-send>ارسال کد تأیید</button></div><p data-phone-clock role="timer"></p>'+
+      (phoneOtpUntil?formStart('verify-profile-phone')+'<label>کد تأیید ۶ رقمی<input name="phone_otp" type="text" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button class="lms-btn primary" type="submit" data-phone-verify>تأیید شماره همراه</button></form>':'')));
+  }
   function profilePage() {
     return heading('پروفایل من','اطلاعات حساب احراز هویت‌شده شما.') +
       card(profile.full_name || 'کاربر',isStaff() ? 'حساب مدرس' : 'حساب دانشجو',
         '<div class="lms-profile-grid"><div><small>ایمیل</small><b>' + esc(data.email) +
         '</b></div><div><small>کد دانشجویی</small><b>' + esc(profile.student_code || '—') +
         '</b></div><div><small>شماره همراه</small><b>' + esc(profile.phone || '—') +
-        '</b></div><div><small>وضعیت حساب</small><b>تأییدشده</b></div></div>') + (isStudent()?identityCard():'');
+        '</b></div><div><small>وضعیت حساب</small><b>تأییدشده</b></div></div>') + (isStudent()?identityCard():'') + phoneCard();
   }
 
   async function videoCall(action,classId,extra={}) {
@@ -852,6 +893,8 @@
     shell();
     const host = $('.lms-content');
     if (host) host.innerHTML = identityNotice()+pageBody();
+    if(phoneOtpTimer!==null){clearInterval(phoneOtpTimer);phoneOtpTimer=null;}
+    if(page==='profile'&&phoneSmsReady&&!phoneVerified&&registeredPhone()){phoneClock();phoneOtpTimer=setInterval(phoneClock,1000);}
   }
 
   async function refresh() {
@@ -883,6 +926,19 @@
     const v = name => String(f.get(name) || '').trim();
     try {
       switch (form.dataset.form) {
+        case 'verify-profile-phone': {
+          if(!phoneSmsReady||phoneVerified||!registeredPhone()||Date.now()>=phoneOtpUntil)throw new Error('مهلت کد به پایان رسیده یا ارسال پیامک فعال نیست.');
+          const token=normalizeNationalCode(v('phone_otp'));
+          if(!/^\d{6}$/.test(token))throw new Error('کد ۶ رقمی را وارد کنید.');
+          const id=profile.id;
+          const result=await client.auth.verifyOtp({phone:registeredPhone(),token,type:'phone_change'});
+          if(result.error)throw new Error('کد تأیید معتبر نیست یا منقضی شده است.');
+          if(result.data?.user?.id!==id){await client.auth.signOut();throw new Error('نشست حساب تغییر کرد؛ دوباره وارد شوید.');}
+          const auth=await client.auth.getUser();
+          updatePhoneStatus(auth.data?.user);
+          if(!phoneVerified)throw new Error('تأیید شماره کامل نشد؛ دوباره بررسی کنید.');
+          toast('شماره همراه تأیید شد.');render();return;
+        }
         case 'register-national-code': {
           if(!isStudent()||nationalCodeStatus!==false)throw new Error('این عملیات مجاز نیست.');
           const code=normalizeNationalCode(v('national_code'));
@@ -1100,7 +1156,15 @@
         page = id;
         selectedClassId = '';
         ownNationalCode=null;nationalCodeReadError=false;
-        if(page==='videos')await loadVideo();else {videoData=null;videoRequest++;render();if(page==='profile'){await loadOwnNationalCode();if(page==='profile')render();}}
+        if(page==='videos')await loadVideo();else {videoData=null;videoRequest++;render();if(page==='profile'){await Promise.all([loadOwnNationalCode(),loadPhoneSettings()]);if(page==='profile')render();}}
+      } else if(action==='phone-send'){
+        if(busy||!phoneSmsReady||phoneVerified||!registeredPhone()||Date.now()<phoneResendAt)return;
+        busy=true;button.disabled=true;
+        try{
+          const result=await client.auth.updateUser({phone:registeredPhone()});
+          if(result.error)throw new Error('ارسال کد انجام نشد. کمی بعد دوباره تلاش کنید یا با مدیر تماس بگیرید.');
+          phoneResendAt=Date.now()+60000;phoneOtpUntil=Date.now()+120000;toast('کد تأیید ارسال شد.');render();
+        }finally{busy=false;phoneClock();}
       } else if (action.startsWith('video-')) {
         await videoAction(action,id,button);
       } else if (action === 'menu') {
@@ -1172,6 +1236,7 @@
   async function mount(userProfile, supabaseClient) {
     profile = userProfile;
     ownNationalCode=null;nationalCodeStatus=null;nationalCodeReadError=false;
+    phoneVerified=false;phoneSmsReady=false;phoneOtpUntil=0;phoneResendAt=0;if(phoneOtpTimer!==null){clearInterval(phoneOtpTimer);phoneOtpTimer=null;}
     client = supabaseClient;
     page = 'dashboard';
     try {
