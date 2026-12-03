@@ -81,11 +81,11 @@
     const p = byId(data.profiles, id);
     return p ? (p.full_name || p.student_code || 'دانشجو') : 'دانشجو';
   };
-  const nav = isStaff() ? [
-    ['dashboard','▦','داشبورد'],['classes','▣','کلاس‌ها'],['students','♙','دانشجویان'],
-    ['sessions','◷','جلسات آموزشی'],['materials','▤','منابع آموزشی'],['assignments','✓','تکالیف'],
-    ['submissions','⇧','ارسال‌ها و نمره‌دهی'],['exams','▧','آزمون‌ها'],
-    ['messages','✉','پیام‌ها'],['reports','▥','گزارش عملکرد']
+  const nav = () => isStaff() ? [
+    ['dashboard','▦','داشبورد'],['classes','▣','مدیریت کلاس‌ها'],['students','♙','دانشجویان'],
+    ['sessions','◷','جلسات آموزشی'],['materials','▤','منابع آموزشی'],['assignments','✓','مدیریت تکالیف'],
+    ['submissions','⇧','بررسی تکالیف ارسالی'],['exams','▧','مدیریت آزمون‌ها'],['exam-review','✓','بررسی پاسخ آزمون‌ها'],
+    ['messages','✉','پیام به دانشجو'],['reports','▥','پیشرفت دانشجو']
   ] : [
     ['dashboard','▦','داشبورد'],['classes','▣','کلاس‌های من'],['materials','▤','منابع آموزشی'],
     ['assignments','✓','تکالیف من'],['exams','▧','آزمون‌های من'],['messages','✉','پیام به استاد'],
@@ -145,7 +145,7 @@
         '<aside class="lms-sidebar" id="lms-sidebar">' +
           '<div class="lms-brand"><div class="lms-brand-logo-frame"><img class="lms-brand-logo" src="https://alirezamirzazadeh.ir/wp-content/uploads/2026/08/ChatGPT-Image-Aug-28-2026-02_13_56-AM.png" alt="لوگوی دکتر علیرضا میرزازاده"></div><small class="lms-brand-caption">سامانه آموزشی دکتر علیرضا میرزازاده</small></div>' +
           '<div class="lms-role">' + title + '</div><nav class="lms-nav">' +
-          nav.map(n => '<button type="button" data-action="navigate" data-id="' + n[0] + '" class="' +
+          nav().map(n => '<button type="button" data-action="navigate" data-id="' + n[0] + '" class="' +
             (page === n[0] ? 'active' : '') + '"><span>' + n[1] + '</span>' + n[2] + '</button>').join('') +
           '</nav><div class="lms-sidebar-foot"><small>طراحی و توسعه: H Tech</small>' +
           actionBtn('خروج از حساب','logout','','') + '</div></aside>' +
@@ -465,6 +465,12 @@
     }).join('') + '</div>';
   }
 
+  function examReviewPage() {
+    const exams = data.exams.filter(e => data.attempts.some(a => a.exam_id === e.id));
+    return heading('بررسی پاسخ آزمون‌ها','مشاهده پاسخ‌های دانشجویان و ثبت نمره و بازخورد.') +
+      (exams.length ? '<div class="lms-stack">' + exams.map(e => card(e.title,classTitle(byId(data.classes,e.class_id) || {}),examAttemptsCards(e))).join('') + '</div>' : empty('هنوز پاسخی برای بررسی ارسال نشده است.'));
+  }
+
   function examsPage() {
     if (isStaff()) {
       const list = data.exams.map(e => card(e.title, classTitle(byId(data.classes,e.class_id) || {}) +
@@ -607,6 +613,7 @@
     if (page === 'assignments') return assignmentsPage();
     if (page === 'submissions' && isStaff()) return submissionsPage();
     if (page === 'exams') return examsPage();
+    if (page === 'exam-review' && isStaff()) return examReviewPage();
     if (page === 'messages') return messagesPage();
     if (page === 'notes' && !isStaff()) return notesPage();
     if (page === 'bookmarks' && !isStaff()) return bookmarksPage();
