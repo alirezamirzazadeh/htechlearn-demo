@@ -12,6 +12,7 @@
   let selectedClassId = '';
   let selectedStudentId = '';
   let busy = false;
+  let nationalCodeStatus = null;
   let videoData = null, videoError = '', videoRequest = 0, videoBusy = false;
   let data = {
     email: '', classes: [], courses: [], universities: [], terms: [],
@@ -132,6 +133,10 @@
         .map(e => e.class_id);
       data.classes = data.classes.filter(c => enrolledIds.includes(c.id));
     }
+    if(isStudent()){
+      try{const result=await client.rpc('htech_national_code_status');nationalCodeStatus=result.error?null:result.data===true;}
+      catch{nationalCodeStatus=null;}
+    }else nationalCodeStatus=null;
     const auth = await client.auth.getUser();
     data.email = auth.data && auth.data.user ? auth.data.user.email : '';
     if (!selectedClassId || !data.classes.some(c => c.id === selectedClassId)) {
@@ -164,6 +169,7 @@
     root.onchange = onChange;
     root.oninput = event => {
       const el = event.target;
+      if(el.matches('[data-national-code]'))el.value=normalizeNationalCode(el.value).replace(/[^0-9]/g,'').slice(0,10);
       const normalize = value => String(value || '').toLowerCase().replace(/[۰-۹٠-٩]/g,d => '0123456789'[('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d)) % 10]).replace(/ي/g,'ی').replace(/ك/g,'ک').trim();
       const query = normalize(el.value);
       if (el.matches('[data-student-search]')) root.querySelectorAll('[data-student-row]').forEach(row => { row.hidden = !normalize(row.textContent).includes(query); });
@@ -596,13 +602,31 @@
         '<div class="lms-note">قابلیت‌های هدف: توضیح مفاهیم، ساخت تمرین از مباحث تدریس‌شده و پرسش‌وپاسخ آموزشی؛ بدون کسر امتیاز خودکار از دانشجو.</div>');
   }
 
+  const normalizeNationalCode = value => String(value??'').replace(/[۰-۹٠-٩]/g,d=>'0123456789'['۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d)%10]).trim();
+  function nationalCodeValid(value){
+    const s=normalizeNationalCode(value);
+    if(!/^\d{10}$/.test(s)||/^(\d)\1{9}$/.test(s))return false;
+    const r=[...s.slice(0,9)].reduce((sum,d,i)=>sum+Number(d)*(10-i),0)%11;
+    return Number(s[9])===(r<2?r:11-r);
+  }
+  function identityNotice(){
+    if(!isStudent()||nationalCodeStatus!==false||page==='profile')return '';
+    return '<div class="lms-note" style="margin:0 0 16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px"><div><strong>تکمیل اطلاعات حساب</strong><br>برای استفاده از امکان ورود با کد ملی پس از راه‌اندازی، لطفاً کد ملی خود را یک بار در پروفایل ثبت کنید. نیازی به ثبت‌نام مجدد نیست.</div>'+actionBtn('تکمیل کد ملی','navigate','profile','lms-btn primary')+'</div>';
+  }
+  function identityCard(){
+    if(nationalCodeStatus===true)return card('کد ملی','اطلاعات برای ورود آتی ثبت شده است.',statusTag('ثبت شده','green')+'<p>کد ملی برای حفظ حریم خصوصی نمایش داده نمی‌شود. در صورت اشتباه با مدیر سامانه تماس بگیرید.</p>');
+    if(nationalCodeStatus===null)return card('تکمیل کد ملی','',empty('بررسی وضعیت ثبت کد ملی ناموفق بود. از دکمه به‌روزرسانی استفاده کنید.'));
+    return card('تکمیل اطلاعات هویتی','برای ورود آتی با کد ملی، کد خود را فقط یک بار ثبت کنید.',
+      formStart('register-national-code')+'<label>کد ملی ۱۰ رقمی<input name="national_code" type="text" data-national-code inputmode="numeric" dir="ltr" required minlength="10" maxlength="10" pattern="[0-9]{10}" autocomplete="off" placeholder="کد ملی"></label>'+
+      '<p>کد را با دقت وارد کنید؛ پس از ثبت در پنل قابل تغییر یا مشاهده نیست.</p>'+formEnd('ثبت کد ملی'));
+  }
   function profilePage() {
     return heading('پروفایل من','اطلاعات حساب احراز هویت‌شده شما.') +
       card(profile.full_name || 'کاربر',isStaff() ? 'حساب مدرس' : 'حساب دانشجو',
         '<div class="lms-profile-grid"><div><small>ایمیل</small><b>' + esc(data.email) +
         '</b></div><div><small>کد دانشجویی</small><b>' + esc(profile.student_code || '—') +
         '</b></div><div><small>شماره همراه</small><b>' + esc(profile.phone || '—') +
-        '</b></div><div><small>وضعیت حساب</small><b>تأییدشده</b></div></div>');
+        '</b></div><div><small>وضعیت حساب</small><b>تأییدشده</b></div></div>') + (isStudent()?identityCard():'');
   }
 
   async function videoCall(action,classId,extra={}) {
@@ -813,7 +837,7 @@
   function render() {
     shell();
     const host = $('.lms-content');
-    if (host) host.innerHTML = pageBody();
+    if (host) host.innerHTML = identityNotice()+pageBody();
   }
 
   async function refresh() {
@@ -845,6 +869,18 @@
     const v = name => String(f.get(name) || '').trim();
     try {
       switch (form.dataset.form) {
+        case 'register-national-code': {
+          if(!isStudent()||nationalCodeStatus!==false)throw new Error('این عملیات مجاز نیست.');
+          const code=normalizeNationalCode(v('national_code'));
+          if(!nationalCodeValid(code))throw new Error('کد ملی ۱۰ رقمی معتبر وارد کنید.');
+          const result=await client.rpc('htech_register_national_code',{p_code:code});
+          if(result.error)throw new Error('ثبت اطلاعات انجام نشد. دوباره تلاش کنید.');
+          if(!result.data?.ok){
+            const reasons={invalid:'کد ملی معتبر نیست.',rate_limit:'تعداد تلاش‌ها بیش از حد مجاز است؛ ۱۵ دقیقه دیگر تلاش کنید.',unavailable:'ثبت این کد ممکن نیست؛ با مدیر سامانه تماس بگیرید.',forbidden:'دسترسی ثبت اطلاعات مجاز نیست.'};
+            throw new Error(reasons[result.data?.reason]||'ثبت اطلاعات انجام نشد.');
+          }
+          nationalCodeStatus=true;toast('کد ملی با موفقیت ثبت شد.');render();return;
+        }
         case 'video-config': {
           const auto_issue=f.has('auto_issue');
           if(auto_issue&&!videoData?.config?.auto_issue&&!confirm('صدور خودکار لایسنس واقعی برای دانشجویان جدید فعال می‌شود و ممکن است هزینه داشته باشد. تأیید می‌کنید؟')){if(button){button.disabled=false;button.textContent='ذخیره تنظیمات';}return;}
