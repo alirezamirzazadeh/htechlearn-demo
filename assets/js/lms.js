@@ -13,6 +13,8 @@
   let selectedStudentId = '';
   let busy = false;
   let videoData = null, videoError = '', videoRequest = 0, videoBusy = false;
+  let videoFrameCleanup = null;
+  const stopVideoFrame = () => { if(videoFrameCleanup){videoFrameCleanup();videoFrameCleanup=null;} };
   let data = {
     email: '', classes: [], courses: [], universities: [], terms: [],
     enrollments: [], profiles: [], sessions: [], materials: [],
@@ -140,6 +142,7 @@
   }
 
   function shell() {
+    stopVideoFrame();
     const title = isStaff() ? 'پنل استاد' : 'پنل دانشجو';
     root.innerHTML =
       '<div class="lms-shell" dir="rtl">' +
@@ -651,12 +654,13 @@
           formEnd('ذخیره تنظیمات'));
       }else if(cfg)out+=card('دوره متصل','شناسه: '+cfg.spot_course_id, statusTag('درخواست مستقیم دانشجو فعال','green')+(cfg.auto_issue?statusTag('صدور هنگام تخصیص نیز فعال','blue'):''));
       if(!cfg)return out+empty('هنوز دوره‌ای به این کلاس متصل نشده است.');
+      if(!cfg.device_policy||!Number.isInteger(cfg.offline_days))out+=card('تنظیمات دسترسی دستگاه‌ها','',empty('صدور واقعی تا تأیید ظرفیت دستگاه‌ها و مدت استفاده آفلاین موقتاً متوقف است.'));
       const students=videoData.students||[];
-      const eligible=students.filter(e=>e.status==='active'&&!e.license&&byId(data.profiles,e.student_id)?.approval_status==='approved');
+      const eligible=students.filter(e=>cfg.device_policy&&Number.isInteger(cfg.offline_days)&&e.status==='active'&&!e.license&&byId(data.profiles,e.student_id)?.approval_status==='approved');
       const rows=students.map(e=>{
         const p=byId(data.profiles,e.student_id),l=e.license;
         let buttons='';
-        if(!l&&e.status==='active'&&p?.approval_status==='approved')buttons=actionBtn('صدور لایسنس','video-issue',e.student_id,'primary');
+        if(!l&&cfg.device_policy&&Number.isInteger(cfg.offline_days)&&e.status==='active'&&p?.approval_status==='approved')buttons=actionBtn('صدور لایسنس','video-issue',e.student_id,'primary');
         if(l?.state==='issued'){
           if(e.status==='active')buttons+=actionBtn('تنظیم دسترسی','video-access',e.student_id,'');
           if(l.access_limit!=='0')buttons+=actionBtn('قطع دسترسی','video-revoke',e.student_id,'');
@@ -671,14 +675,15 @@
     }
     if(!cfg)return out+empty('هنوز دوره ویدئویی برای این کلاس تعریف نشده است.');
     const l=videoData.license;
+    if(!l&&!cfg.issuance_ready)return out+card('دریافت لایسنس اختصاصی','',empty('تنظیمات دستگاه و پخش آفلاین در حال آماده‌سازی است. پس از تأیید، دریافت لایسنس فعال می‌شود.'));
     if(!l)return out+card('دریافت لایسنس اختصاصی','برای این کلاس فقط یک بار لایسنس اختصاصی ایجاد می‌شود.', '<p>با انتخاب دکمه زیر لایسنس شما به‌صورت خودکار صادر می‌شود. نیازی به درخواست از استاد نیست.</p>'+actionBtn('دریافت لایسنس اختصاصی','video-self-issue','','primary'));
     if(l.state!=='issued')return out+empty(stateLabels[l.state]||'در انتظار آماده‌سازی لایسنس');
     if(!l.license_key)return out+card('لایسنس اختصاصی','لایسنس صادر شده است.',empty('هنوز محتوایی برای شما آزاد نشده است.'));
     return out+card('لایسنس اختصاصی شما','این لایسنس شخصی است؛ آن را با دیگران به اشتراک نگذارید.',
       '<label>کلید لایسنس<textarea readonly dir="ltr" data-video-key>'+esc(l.license_key)+'</textarea></label>'+
       '<div class="lms-card-actions">'+actionBtn('کپی لایسنس','video-copy','','primary')+
-      '<a class="lms-btn" href="https://spotplayer.ir/" target="_blank" rel="noopener noreferrer">دانلود و راهنمای اسپات‌پلیر</a></div>'+
-      '<p>لایسنس را در برنامه اسپات‌پلیر وارد کنید تا محتوای مجاز دوره نمایش داده شود.</p>'+(l.access_limit==='0'?'<div class="lms-note">لایسنس شما آماده است؛ هنوز محتوایی برای این لایسنس آزاد نشده است.</div>':''));
+      '<a class="lms-btn" href="https://app.spotplayer.ir/" target="_blank" rel="noopener noreferrer">نسخه وب اسپات‌پلیر</a>'+ '<a class="lms-btn" href="https://spotplayer.ir/" target="_blank" rel="noopener noreferrer">دانلود برنامه دستگاه</a></div>'+
+      '<p>همین لایسنس برای نسخه وب و دستگاه‌های مجاز قابل استفاده است. برای استفاده آفلاین، ابتدا در برنامه دستگاه فعال‌سازی و دانلود محتوای مجاز را انجام دهید.</p>'+(l.access_limit==='0'?'<div class="lms-note">لایسنس شما آماده است؛ هنوز محتوایی برای این لایسنس آزاد نشده است.</div>':actionBtn('پخش داخل سامانه','video-embedded','','primary')+'<div data-video-player></div>'));
   }
 
   async function videoAction(action,id,button) {
@@ -690,6 +695,19 @@
       return;
     }
     if(action==='video-refresh'){await loadVideo();return;}
+    if(action==='video-embedded'){
+      const key=videoData?.license?.license_key,course=videoData?.config?.spot_course_id,host=$('[data-video-player]');
+      if(!isStudent()||!key||!course||!host||videoData.license.access_limit==='0')return;
+      stopVideoFrame();host.replaceChildren();
+      const status=document.createElement('p');status.textContent='در حال اتصال به پخش‌کننده امن…';status.setAttribute('role','status');host.append(status);
+      const iframe=document.createElement('iframe');iframe.title='پخش‌کننده امن SpotPlayer';iframe.style.cssText='width:100%;min-height:520px;border:0;display:block;margin-top:12px;';iframe.allow='encrypted-media; fullscreen; autoplay';iframe.allowFullscreen=true;iframe.referrerPolicy='no-referrer';iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
+      const bridgeOrigin='https://alirezamirzazadeh.ir';let ready=false;
+      const fail=()=>{status.textContent='پخش داخل سامانه هنوز در دسترس نیست؛ می‌توانید از نسخه وب مستقل با همین لایسنس استفاده کنید.';iframe.remove();stopVideoFrame();};
+      const timer=setTimeout(()=>{if(!ready)fail();},12000);
+      const onMessage=e=>{if(e.origin!==bridgeOrigin||e.source!==iframe.contentWindow)return;const type=e.data?.type;if(type==='htech-spot-ready'&&!ready){ready=true;clearTimeout(timer);iframe.contentWindow.postMessage({type:'htech-spot-open',key,course},bridgeOrigin);status.textContent='در حال بارگذاری دوره…';}else if(type==='htech-spot-opened'){status.textContent='';}else if(type==='htech-spot-error'){fail();}};
+      window.addEventListener('message',onMessage);videoFrameCleanup=()=>{clearTimeout(timer);window.removeEventListener('message',onMessage);iframe.remove();};
+      iframe.src=bridgeOrigin+'/wp-admin/admin-ajax.php?action=htech_spotplayer_web';host.append(iframe);return;
+    }
     if(action==='video-self-issue'){
       if(!isStudent()||!videoData?.config||videoData.license)return;
       videoBusy=true;button.disabled=true;button.textContent='در حال صدور لایسنس…';
