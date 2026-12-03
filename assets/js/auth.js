@@ -60,6 +60,7 @@
     .auth-form input:focus{border-color:#c9a44c;box-shadow:0 0 0 3px rgba(201,164,76,.16)}
     .auth-btn,.auth-logout{background:linear-gradient(135deg,#14243a,#263f5a);border:1px solid #c9a44c;color:#fff}
     .auth-btn:hover,.auth-logout:hover{background:linear-gradient(135deg,#203953,#304c69)}
+    .auth-methods,.auth-identifier-tabs{display:flex;gap:6px;padding:5px;background:#f2efe7;border-radius:11px;margin:10px 0 16px}.auth-methods button,.auth-identifier-tabs button{flex:1;min-width:0;border:1px solid transparent;border-radius:8px;padding:10px 5px;font:inherit;font-size:12px;color:#5a6876;background:transparent;cursor:pointer}.auth-methods button.active,.auth-identifier-tabs button.active{background:#fff;color:#14243a;border-color:#d7c28d;font-weight:700;box-shadow:0 2px 6px #14243a10}.auth-resend{background:transparent;border:0;color:#173b65;font:inherit;font-size:12px;cursor:pointer;padding:8px}.auth-resend:disabled{opacity:.5;cursor:default}.auth-methods button:focus-visible,.auth-identifier-tabs button:focus-visible{outline:2px solid #c9a44c;outline-offset:2px}
     .auth-approve{background:#edf5ef;color:#28613f}
     .auth-reject{background:#fbefed;color:#963f37}
     @media(max-width:760px){.auth-aside{min-height:180px;padding:20px 18px}.auth-brand-logo-frame{width:min(100%,245px)}.auth-aside h1{font-size:23px;margin:14px 0 0}.auth-aside>div:nth-child(2) p{display:none}}
@@ -70,6 +71,37 @@
   let currentProfile = null;
   let mode = 'login';
   let passwordSetup = false;
+  let loginMethod='email', identifierKind='phone', loginReady={enabled:false,sms:false};
+  let otpStage=false, otpIdentifier='', otpReadyAt=0, otpExpiresAt=0, otpTimer=null;
+  function resetOtp(){otpStage=false;otpIdentifier='';otpReadyAt=0;otpExpiresAt=0;}
+  async function identifierCall(body){
+    const response=await fetch(SUPABASE_URL+'/functions/v1/htech-identifier-login',{method:'POST',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});
+    const result=await response.json();
+    if(!response.ok){const errors={not_ready:'این روش ورود هنوز فعال نشده است. از ورود با ایمیل استفاده کنید.',rate_limit:'تعداد تلاش‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.',invalid_credentials:'اطلاعات ورود صحیح نیست یا شماره همراه حساب هنوز تأیید نشده است.',invalid:'اطلاعات واردشده معتبر نیست.'};throw new Error(errors[result.error]||'ارتباط با سرویس ورود برقرار نشد.');}
+    return result;
+  }
+  async function checkLoginReady(){
+    try{loginReady=await identifierCall({action:'status'});}catch{loginReady={enabled:false,sms:false};}
+    updateLoginAvailability();
+  }
+  function updateLoginAvailability(){
+    const submit=document.getElementById('auth-submit'), notice=document.getElementById('identifier-notice');
+    if(!notice||!submit||mode!=='login'||loginMethod==='email')return;
+    const ready=loginReady.enabled&&(loginMethod!=='otp'||loginReady.sms);
+    notice.textContent=ready?'ابتدا شماره همراه ثبت‌شده خود را در پروفایل تأیید کنید.':'این روش در حال آماده‌سازی است؛ فعلاً از ورود با ایمیل استفاده کنید.';
+    if(!ready)submit.disabled=true;
+    else if(!otpStage)submit.disabled=false;
+  }
+  function otpClock(){
+    const node=document.getElementById('otp-clock'),resend=document.getElementById('otp-resend'),submit=document.getElementById('auth-submit');
+    if(!node||!resend){clearInterval(otpTimer);otpTimer=null;return;}
+    const remaining=Math.max(0,Math.ceil((otpExpiresAt-Date.now())/1000)), wait=Math.max(0,Math.ceil((otpReadyAt-Date.now())/1000));
+    node.textContent=remaining?'اعتبار کد: '+Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0'):'مهلت کد پایان یافت؛ کد جدید دریافت کنید.';
+    resend.disabled=wait>0||!loginReady.enabled||!loginReady.sms||resend.dataset.busy==='1';
+    resend.textContent=wait?'ارسال مجدد پس از '+wait+' ثانیه':'ارسال مجدد کد';
+    if(submit&&remaining===0)submit.disabled=true;
+  }
+  function beginOtp(identifier){otpIdentifier=identifier;otpStage=true;otpReadyAt=Date.now()+60000;otpExpiresAt=Date.now()+120000;authForm();document.getElementById('auth-feedback').innerHTML=message('اگر حساب واجد شرایط باشد، کد ورود به شماره همراه تأییدشده ارسال می‌شود.','auth-success');}
 
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
@@ -132,6 +164,7 @@
   };
 
   function frame(content) {
+    if(otpTimer!==null){clearInterval(otpTimer);otpTimer=null;}
     root.innerHTML = `
       <div class="auth-shell" dir="rtl">
         <aside class="auth-aside">
@@ -146,16 +179,18 @@
 
   function authForm() {
     const signup = mode === 'signup';
+    const alternate=!signup&&loginMethod!=='email', otp=alternate&&loginMethod==='otp';
     frame(`
       <section class="auth-card">
         <span class="auth-eyebrow">سامانه آموزشی دکتر علیرضا میرزازاده</span>
         <h2>${signup ? 'ایجاد حساب دانشجویی' : 'ورود به حساب کاربری'}</h2>
-        <p class="auth-muted">${signup ? 'اطلاعات خود را وارد کنید. پس از تأیید ایمیل و تأیید عضویت توسط مدیر سامانه، امکان ورود خواهید داشت.' : 'برای ورود، ایمیل و رمز عبور حساب خود را وارد کنید.'}</p>
+        <p class="auth-muted">${signup ? 'اطلاعات خود را وارد کنید. پس از تأیید ایمیل و تأیید عضویت توسط مدیر سامانه، امکان ورود خواهید داشت.' : 'روش ورود به حساب خود را انتخاب کنید.'}</p>
         <div class="auth-tabs">
           <button type="button" class="${!signup?'active':''}" id="tab-login">ورود</button>
           <button type="button" class="${signup?'active':''}" id="tab-signup">ثبت‌نام دانشجو</button>
         </div>
-        <div id="auth-feedback"></div>
+        ${!signup?`<div class="auth-methods" role="group" aria-label="روش ورود"><button type="button" data-login-method="password" aria-pressed="${loginMethod==='password'}" class="${loginMethod==='password'?'active':''}">رمز عبور</button><button type="button" data-login-method="otp" aria-pressed="${loginMethod==='otp'}" class="${loginMethod==='otp'?'active':''}">رمز یک‌بارمصرف</button><button type="button" data-login-method="email" aria-pressed="${loginMethod==='email'}" class="${loginMethod==='email'?'active':''}">ورود با ایمیل</button></div>`:''}
+        <div id="auth-feedback" role="status"></div>
         <form class="auth-form" id="auth-form">
           ${signup ? `
             <label for="full_name">نام و نام خانوادگی</label><input id="full_name" name="full_name" required maxlength="120" autocomplete="name">
@@ -163,9 +198,12 @@
             <label for="national_code">کد ملی <span aria-hidden="true">*</span></label><input id="national_code" name="national_code" type="text" inputmode="numeric" dir="ltr" required minlength="10" maxlength="10" pattern="[0-9]{10}" autocomplete="off" placeholder="کد ملی ۱۰ رقمی"><p class="auth-muted" style="font-size:11px">برای ورود آتی با کد ملی؛ شماره در فهرست دانشجویان نمایش داده نمی‌شود.</p>
             <label for="phone">شماره همراه</label><input id="phone" name="phone" type="tel" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxxx یا +989xxxxxxxxx">
           ` : ''}
-          <label for="email">ایمیل</label><input id="email" name="email" type="email" required autocomplete="email">
-          <label for="password">رمز عبور</label><input id="password" name="password" type="password" required minlength="8" autocomplete="${signup?'new-password':'current-password'}">
-          <button class="auth-btn" id="auth-submit" type="submit">${signup?'ثبت‌نام و ارسال ایمیل تأیید':'ورود'}</button>
+          ${alternate?`
+            <div class="auth-identifier-tabs" role="group" aria-label="شناسه ورود"><button type="button" data-identifier-kind="phone" aria-pressed="${identifierKind==='phone'}" class="${identifierKind==='phone'?'active':''}">شماره همراه</button><button type="button" data-identifier-kind="national" aria-pressed="${identifierKind==='national'}" class="${identifierKind==='national'?'active':''}">کد ملی</button></div>
+            ${otpStage&&otp?`<label for="otp-token">کد تأیید ۶ رقمی</label><input id="otp-token" name="token" type="text" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required><p class="auth-muted" id="otp-clock" role="timer"></p><button type="button" class="auth-resend" id="otp-resend">ارسال مجدد کد</button><button type="button" class="auth-resend" id="otp-back">تغییر شناسه</button>`:`<label for="login-identifier">${identifierKind==='phone'?'شماره همراه':'کد ملی'}</label><input id="login-identifier" name="identifier" type="text" dir="ltr" inputmode="${identifierKind==='phone'?'tel':'numeric'}" autocomplete="${identifierKind==='phone'?'tel':'off'}" maxlength="${identifierKind==='phone'?20:10}" placeholder="${identifierKind==='phone'?'09xxxxxxxxx':'کد ملی ۱۰ رقمی'}" required>`}
+            <p class="auth-muted" id="identifier-notice"></p>`:`<label for="email">ایمیل</label><input id="email" name="email" type="email" required autocomplete="email">`}
+          ${otp?'':`<label for="password">رمز عبور</label><input id="password" name="password" type="password" required ${signup?'minlength="8"':''} autocomplete="${signup?'new-password':'current-password'}">`}
+          <button class="auth-btn" id="auth-submit" type="submit">${signup?'ثبت‌نام و ارسال ایمیل تأیید':otp?(otpStage?'تأیید و ورود':'دریافت رمز یک‌بارمصرف'):'ورود'}</button>
         </form>
         ${!signup ? '<button type="button" id="forgot-password" class="register-link">فراموشی یا تعیین رمز عبور</button>' : ''}
         <p class="auth-note">اطلاعات حساب در سرویس احراز هویت Supabase نگهداری می‌شود. رمز عبور هرگز در کد سایت ذخیره نمی‌شود.</p>
@@ -190,7 +228,21 @@
       });
     }
     const forgot = document.getElementById('forgot-password');
-    if (forgot) forgot.onclick = () => recoveryRequest(document.getElementById('email').value);
+    if (forgot) forgot.onclick = () => recoveryRequest(document.getElementById('email')?.value||'');
+    root.querySelectorAll('[data-login-method]').forEach(b=>b.onclick=()=>{loginMethod=b.dataset.loginMethod;resetOtp();authForm();});
+    root.querySelectorAll('[data-identifier-kind]').forEach(b=>b.onclick=()=>{identifierKind=b.dataset.identifierKind;resetOtp();authForm();});
+    const input=document.getElementById('login-identifier')||document.getElementById('otp-token');
+    if(input)input.oninput=()=>{input.value=normalizeDigits(input.value).replace(identifierKind==='phone'&&input.id==='login-identifier'?/[^0-9+]/g:/[^0-9]/g,'');};
+    const back=document.getElementById('otp-back');if(back)back.onclick=()=>{resetOtp();authForm();};
+    const resend=document.getElementById('otp-resend');if(resend)resend.onclick=async()=>{
+      if(Date.now()<otpReadyAt||resend.dataset.busy==='1')return;
+      resend.dataset.busy='1';resend.disabled=true;
+      try{await identifierCall({action:'send',kind:identifierKind,identifier:otpIdentifier});if(resend.isConnected)beginOtp(otpIdentifier);}
+      catch(e){if(resend.isConnected)document.getElementById('auth-feedback').innerHTML=message(e.message,'auth-error');}
+      finally{resend.dataset.busy='0';}
+    };
+    updateLoginAvailability();
+    if(otpStage&&otp){otpClock();otpTimer=setInterval(otpClock,1000);}
   }
 
   async function resendSignupConfirmation(email) {
@@ -265,6 +317,21 @@
           document.getElementById('resend-confirmation').onclick = () => resendSignupConfirmation(email);
           formElement.reset();
         }
+      } else if(loginMethod!=='email') {
+        if(!loginReady.enabled||(loginMethod==='otp'&&!loginReady.sms))throw new Error('این روش هنوز فعال نیست.');
+        const identifier=otpStage&&loginMethod==='otp'?otpIdentifier:(identifierKind==='phone'?normalizeIranPhone(form.get('identifier')):normalizeDigits(form.get('identifier')).trim());
+        if(!identifier||(identifierKind==='national'&&!validNationalCode(identifier)))throw new Error('شماره همراه یا کد ملی معتبر وارد کنید.');
+        if(loginMethod==='otp'&&!otpStage){
+          await identifierCall({action:'send',kind:identifierKind,identifier});
+          if(formElement.isConnected)beginOtp(identifier);
+          return;
+        }
+        if(loginMethod==='otp'&&Date.now()>=otpExpiresAt)throw new Error('مهلت کد به پایان رسیده است.');
+        const result=await identifierCall({action:loginMethod==='password'?'password':'verify',kind:identifierKind,identifier,...(loginMethod==='password'?{password}:{token:normalizeDigits(form.get('token'))})});
+        if(!formElement.isConnected)return;
+        const {data,error}=await client.auth.setSession({access_token:result.access_token,refresh_token:result.refresh_token});
+        if(error)throw error;
+        resetOtp();await loadProfile(data.user);
       } else {
         const { data, error } = await client.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -276,7 +343,8 @@
       const currentButton = document.getElementById('auth-submit');
       if (currentButton) {
         currentButton.disabled = false;
-        currentButton.textContent = mode === 'signup' ? 'ثبت‌نام و ارسال ایمیل تأیید' : 'ورود';
+        currentButton.textContent = mode === 'signup' ? 'ثبت‌نام و ارسال ایمیل تأیید' : loginMethod==='otp'?(otpStage?'تأیید و ورود':'دریافت رمز یک‌بارمصرف'):'ورود';
+        updateLoginAvailability();if(otpStage)otpClock();
       }
     }
   }
@@ -541,6 +609,7 @@
       client = window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
         auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
       });
+      checkLoginReady();
       client.auth.onAuthStateChange((event, session) => {
         if (event === 'PASSWORD_RECOVERY' && session?.user) {
           passwordSetup = true;
