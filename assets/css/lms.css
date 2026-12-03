@@ -183,3 +183,53 @@ body{background:var(--lms-bg);color:var(--lms-ink);font-size:14px;line-height:1.
 .lms-note{background:#faf4e7;border-right-color:#c9a44c;color:#735a2a}
 .lms-error{border-top:4px solid #c9a44c}
 @media(max-width:760px){.lms-brand-logo-frame{max-width:226px}.lms-content{padding:18px 14px 32px}.lms-topbar{background:#fff}}
+
+/* Student video license and platform downloads */
+.video-license-box{display:flex;align-items:center;gap:13px;padding:12px 15px;max-width:580px;border:1px solid #e4ddcc;border-radius:13px;background:linear-gradient(115deg,#faf8f2,#fff);margin:12px 0 16px}
+.video-license-lock{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;background:#eee7d5;color:#94712c;border-radius:11px}
+.video-license-details{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.video-license-details strong{color:var(--lms-navy);font-size:12px}
+.video-license-mask{color:#8490a0;font-size:13px;letter-spacing:1.6px;align-self:flex-start;white-space:nowrap}
+.video-quick-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.video-button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:43px;padding:10px 15px;border-radius:11px;border:1px solid transparent;font-size:12px;font-weight:700;text-decoration:none!important;cursor:pointer;line-height:1.55;white-space:nowrap;transition:transform .2s ease,background .2s ease,border-color .2s ease,box-shadow .2s ease,color .2s ease}
+.video-button svg{flex:0 0 auto;transition:transform .22s ease}
+.video-button:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(20,36,58,.12)}
+.video-button:active{transform:translateY(0) scale(.98)}
+.video-button:focus-visible,.video-platform:focus-visible,.video-dialog-close:focus-visible{outline:2px solid #a9833d;outline-offset:3px}
+.video-copy-button{background:var(--lms-navy);color:#fff;border-color:#c9a44c}
+.video-copy-button:hover{background:#294560}
+.video-copy-button.is-copied{background:#246b43;border-color:#246b43}
+.video-copy-button.is-copied svg{animation:video-check .28s ease both}
+.video-web-button{background:#162b43;color:#fff;border-color:#c9a44c}
+.video-web-button:hover{background:#284661;color:#fff}
+.video-download-button{background:#fff;color:var(--lms-navy);border-color:#d2c098}
+.video-download-button:hover{background:#faf3e3;border-color:#b69246}
+.video-download-button:hover svg{transform:translateY(2px)}
+.video-external{opacity:.7;font-size:15px;margin-inline-start:3px}
+.video-download-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(520px,calc(100% - 28px));max-height:calc(100dvh - 32px);overflow:auto;padding:22px;border:1px solid #ded4bd;border-top:3px solid #c9a44c;border-radius:18px;background:#fff;color:var(--lms-navy);box-shadow:0 24px 80px rgba(12,26,44,.28);text-align:right}
+.video-download-dialog[open]{animation:video-modal-in .28s cubic-bezier(.2,.75,.3,1) both}
+.video-download-dialog::backdrop{background:rgba(15,29,46,.52);backdrop-filter:blur(3px)}
+.video-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:17px}
+.video-dialog-head h3{font-size:17px;margin:0 0 6px}
+.video-dialog-head p{margin:0;color:var(--lms-muted);font-size:12px}
+.video-dialog-close{width:32px;height:32px;display:grid;place-items:center;flex-shrink:0;border:1px solid #e8e2d6;border-radius:8px;background:#f8f7f3;color:var(--lms-navy);cursor:pointer;font-size:22px;line-height:1}
+.video-platform-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.video-platform{display:flex;align-items:center;gap:9px;min-height:76px;border:1px solid #e5dfd1;border-radius:12px;background:#faf9f5;padding:11px;text-decoration:none!important;color:var(--lms-navy);min-width:0;transition:transform .2s ease,background .2s ease,box-shadow .2s ease,border-color .2s ease}
+.video-download-dialog[open] .video-platform{animation:video-option-in .26s ease both}
+.video-download-dialog[open] .video-platform:nth-child(2){animation-delay:.04s}
+.video-download-dialog[open] .video-platform:nth-child(3){animation-delay:.08s}
+.video-download-dialog[open] .video-platform:nth-child(4){animation-delay:.12s}
+.video-platform:not(.unavailable):hover{background:#fff;border-color:#c9a44c;transform:translateY(-2px);box-shadow:0 6px 16px rgba(20,36,58,.08)}
+.video-platform-icon{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;background:#eee8da;color:#977530;border-radius:9px}
+.video-platform-copy{display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}
+.video-platform-copy strong{font-size:13px;text-align:right}
+.video-platform-copy small{font-size:10px;color:#697687;line-height:1.7}
+.video-platform-arrow{display:grid;place-items:center;color:#90702e;flex:0 0 auto}
+.video-platform-arrow svg{width:16px;height:16px}
+.video-platform.unavailable{opacity:.62;cursor:default;background:#f2f2f1}
+.video-dialog-note{font-size:11px;color:var(--lms-muted);margin:16px 0 0!important}
+@keyframes video-modal-in{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes video-option-in{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
+@keyframes video-check{from{transform:scale(.6);opacity:.3}to{transform:scale(1);opacity:1}}
+@media(max-width:540px){.video-license-box{gap:9px;padding:10px;flex-wrap:wrap}.video-license-lock{width:35px;height:35px;flex-basis:35px}.video-copy-button{margin-inline-start:auto;padding:9px 11px}.video-license-mask{font-size:11px;letter-spacing:1px}.video-quick-actions{display:grid;grid-template-columns:1fr}.video-button{white-space:normal}.video-platform-grid{grid-template-columns:1fr}.video-download-dialog{padding:17px}}
+@media(prefers-reduced-motion:reduce){.video-button,.video-button svg,.video-platform{transition:none!important}.video-download-dialog[open],.video-download-dialog[open] .video-platform,.video-copy-button.is-copied svg{animation:none!important}}
