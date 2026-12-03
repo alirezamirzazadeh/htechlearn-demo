@@ -13,6 +13,8 @@
   let selectedStudentId = '';
   let busy = false;
   let nationalCodeStatus = null;
+  let ownNationalCode = null;
+  let nationalCodeReadError = false;
   let videoData = null, videoError = '', videoRequest = 0, videoBusy = false;
   let data = {
     email: '', classes: [], courses: [], universities: [], terms: [],
@@ -137,6 +139,7 @@
       try{const result=await client.rpc('htech_national_code_status');nationalCodeStatus=result.error?null:result.data===true;}
       catch{nationalCodeStatus=null;}
     }else nationalCodeStatus=null;
+    if(page==='profile')await loadOwnNationalCode();else ownNationalCode=null;
     const auth = await client.auth.getUser();
     data.email = auth.data && auth.data.user ? auth.data.user.email : '';
     if (!selectedClassId || !data.classes.some(c => c.id === selectedClassId)) {
@@ -613,12 +616,23 @@
     if(!isStudent()||nationalCodeStatus!==false||page==='profile')return '';
     return '<div class="lms-note" style="margin:0 0 16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px"><div><strong>تکمیل اطلاعات حساب</strong><br>برای استفاده از امکان ورود با کد ملی پس از راه‌اندازی، لطفاً کد ملی خود را یک بار در پروفایل ثبت کنید. نیازی به ثبت‌نام مجدد نیست.</div>'+actionBtn('تکمیل کد ملی','navigate','profile','lms-btn primary')+'</div>';
   }
+  async function loadOwnNationalCode(){
+    ownNationalCode=null;nationalCodeReadError=false;
+    if(!isStudent()||nationalCodeStatus!==true||page!=='profile')return;
+    const id=profile.id;
+    try{
+      const result=await client.rpc('htech_read_own_national_code');
+      if(page!=='profile'||profile?.id!==id)return;
+      if(result.error||!/^\d{10}$/.test(result.data||'')){nationalCodeReadError=true;return;}
+      ownNationalCode=result.data;
+    }catch{if(page==='profile'&&profile?.id===id)nationalCodeReadError=true;}
+  }
   function identityCard(){
-    if(nationalCodeStatus===true)return card('کد ملی','اطلاعات برای ورود آتی ثبت شده است.',statusTag('ثبت شده','green')+'<p>کد ملی برای حفظ حریم خصوصی نمایش داده نمی‌شود. در صورت اشتباه با مدیر سامانه تماس بگیرید.</p>');
+    if(nationalCodeStatus===true)return card('کد ملی','اطلاعات برای ورود آتی ثبت شده است.',statusTag('ثبت شده','green')+(ownNationalCode?'<div class="lms-profile-grid" style="margin-top:12px"><div><small>کد ملی شما</small><b dir="ltr" style="display:inline-block;letter-spacing:1px">'+esc(ownNationalCode)+'</b></div></div>':empty(nationalCodeReadError?'خواندن کد ملی ناموفق بود؛ از دکمه به‌روزرسانی استفاده کنید.':'در حال دریافت کد ملی…'))+'<p>این شماره فقط در پروفایل شخصی شما نمایش داده می‌شود. در صورت اشتباه با مدیر سامانه تماس بگیرید.</p>');
     if(nationalCodeStatus===null)return card('تکمیل کد ملی','',empty('بررسی وضعیت ثبت کد ملی ناموفق بود. از دکمه به‌روزرسانی استفاده کنید.'));
     return card('تکمیل اطلاعات هویتی','برای ورود آتی با کد ملی، کد خود را فقط یک بار ثبت کنید.',
       formStart('register-national-code')+'<label>کد ملی ۱۰ رقمی<input name="national_code" type="text" data-national-code inputmode="numeric" dir="ltr" required minlength="10" maxlength="10" pattern="[0-9]{10}" autocomplete="off" placeholder="کد ملی"></label>'+
-      '<p>کد را با دقت وارد کنید؛ پس از ثبت در پنل قابل تغییر یا مشاهده نیست.</p>'+formEnd('ثبت کد ملی'));
+      '<p>کد را با دقت وارد کنید؛ پس از ثبت فقط در پروفایل خودتان نمایش داده می‌شود و قابل تغییر مستقیم نیست. اگر قبلاً کد را ثبت کرده‌اید، همان کد را دوباره وارد کنید.</p>'+formEnd('ثبت کد ملی'));
   }
   function profilePage() {
     return heading('پروفایل من','اطلاعات حساب احراز هویت‌شده شما.') +
@@ -879,7 +893,7 @@
             const reasons={invalid:'کد ملی معتبر نیست.',rate_limit:'تعداد تلاش‌ها بیش از حد مجاز است؛ ۱۵ دقیقه دیگر تلاش کنید.',unavailable:'ثبت این کد ممکن نیست؛ با مدیر سامانه تماس بگیرید.',forbidden:'دسترسی ثبت اطلاعات مجاز نیست.'};
             throw new Error(reasons[result.data?.reason]||'ثبت اطلاعات انجام نشد.');
           }
-          nationalCodeStatus=true;toast('کد ملی با موفقیت ثبت شد.');render();return;
+          nationalCodeStatus=true;await loadOwnNationalCode();toast('کد ملی با موفقیت ثبت شد.');render();return;
         }
         case 'video-config': {
           const auto_issue=f.has('auto_issue');
@@ -1085,7 +1099,8 @@
       if (action === 'navigate') {
         page = id;
         selectedClassId = '';
-        if(page==='videos')await loadVideo();else {videoData=null;videoRequest++;render();}
+        ownNationalCode=null;nationalCodeReadError=false;
+        if(page==='videos')await loadVideo();else {videoData=null;videoRequest++;render();if(page==='profile'){await loadOwnNationalCode();if(page==='profile')render();}}
       } else if (action.startsWith('video-')) {
         await videoAction(action,id,button);
       } else if (action === 'menu') {
@@ -1156,6 +1171,7 @@
 
   async function mount(userProfile, supabaseClient) {
     profile = userProfile;
+    ownNationalCode=null;nationalCodeStatus=null;nationalCodeReadError=false;
     client = supabaseClient;
     page = 'dashboard';
     try {
