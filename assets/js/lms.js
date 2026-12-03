@@ -161,6 +161,13 @@
     root.onclick = onClick;
     root.onsubmit = onSubmit;
     root.onchange = onChange;
+    root.oninput = event => {
+      const el = event.target;
+      const normalize = value => String(value || '').toLowerCase().replace(/[۰-۹٠-٩]/g,d => '0123456789'[('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d)) % 10]).replace(/ي/g,'ی').replace(/ك/g,'ک').trim();
+      const query = normalize(el.value);
+      if (el.matches('[data-student-search]')) root.querySelectorAll('[data-student-row]').forEach(row => { row.hidden = !normalize(row.textContent).includes(query); });
+      if (el.matches('[data-enrollment-search]')) root.querySelectorAll('select[name="student_ids"] option').forEach(option => { option.hidden = !normalize(option.textContent).includes(query); });
+    };
   }
 
   function stat(label, value, symbol) {
@@ -271,15 +278,33 @@
         '</td><td>' + statusTag(e.status,e.status === 'active' ? 'green' : 'amber') +
         '</td><td>' + actionBtn('تعلیق / فعال‌سازی','toggle-enrollment',e.id,'') + '</td></tr>';
     }).join('');
-    return heading('مدیریت دانشجویان','ثبت دانشجو در کلاس با کد دانشجویی و مشاهده وضعیت عضویت.') +
+    const directory = data.profiles.filter(p => p.role === 'student');
+    const eligible = directory.filter(p => p.approval_status === 'approved' && !enrollments.some(e => e.student_id === p.id));
+    const directoryRows = directory.map(p => {
+      const memberships = data.enrollments.filter(e => e.student_id === p.id).map(e => {
+        const cls = byId(data.classes,e.class_id);
+        return cls ? classTitle(cls) + (e.status === 'active' ? '' : ' (تعلیق)') : '';
+      }).filter(Boolean);
+      const status = {approved:'تأیید شده',pending:'در انتظار تأیید',rejected:'رد شده'}[p.approval_status] || p.approval_status;
+      return '<tr data-student-row><td>' + esc(p.full_name) + '</td><td>' + esc(p.student_code || '—') +
+        '</td><td>' + statusTag(status,p.approval_status === 'approved' ? 'green' : 'amber') +
+        '</td><td>' + esc(memberships.join('، ') || 'بدون کلاس') + '</td></tr>';
+    }).join('');
+    return heading('مدیریت دانشجویان','مشاهده تمام دانشجویان ثبت‌نام‌شده و تخصیص کلاس بدون نیاز به حفظ کد دانشجویی.') +
+      card('همه دانشجویان ثبت‌نام‌شده',fa(directory.length) + ' دانشجو · شامل حساب‌های تأیید شده و در انتظار تأیید',
+        '<label>جست‌وجوی نام یا کد دانشجویی<input type="search" data-student-search placeholder="نام یا کد دانشجویی"></label>' +
+        '<div class="lms-table-wrap"><table><thead><tr><th>نام</th><th>کد دانشجویی</th><th>وضعیت حساب</th><th>کلاس‌ها</th></tr></thead><tbody>' +
+        directoryRows + '</tbody></table></div>' + (!directoryRows ? empty('دانشجویی ثبت نشده است.') : '')) +
       (data.classes.length ? select('انتخاب کلاس','class_id',classOptions(),'data-change="class" value="' + esc(classId) + '"') : '') +
-      (c ? card('افزودن دانشجو به ' + classTitle(c),'دانشجو باید قبلاً ثبت‌نام کرده و حسابش توسط استاد تأیید شده باشد.',
-        formStart('enroll-student') +
-        field('کد دانشجویی','student_code','text','required placeholder="کد دانشجویی دقیق"') +
-        formEnd('افزودن به کلاس')) : empty('ابتدا یک کلاس ایجاد کنید.')) +
-      card('فهرست دانشجویان','اطلاعات فقط برای مدرس و مدیر قابل مشاهده است.',
+      (c ? card('افزودن دانشجو به ' + classTitle(c),'فقط دانشجویان تأیید شده که هنوز عضو این کلاس نیستند.',
+        eligible.length ? formStart('enroll-student') +
+        '<label>جست‌وجوی دانشجو<input type="search" data-enrollment-search placeholder="نام یا کد دانشجویی"></label>' +
+        '<label>انتخاب دانشجویان (امکان انتخاب چند نفر)<select name="student_ids" multiple required size="6">' +
+        eligible.map(p => '<option value="' + esc(p.id) + '">' + esc(p.full_name + ' · ' + (p.student_code || '—')) + '</option>').join('') +
+        '</select></label>' + formEnd('افزودن به کلاس') : empty('دانشجوی تأییدشده دیگری برای افزودن وجود ندارد.')) : empty('ابتدا یک کلاس ایجاد کنید.')) +
+      card('دانشجویان کلاس انتخاب‌شده','مدیریت وضعیت عضویت در کلاس.',
         '<div class="lms-table-wrap"><table><thead><tr><th>نام</th><th>کد دانشجویی</th><th>تلفن</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>' +
-        (rows || '') + '</tbody></table></div>' + (!rows ? empty('هنوز دانشجویی به این کلاس اضافه نشده است.') : ''));
+        rows + '</tbody></table></div>' + (!rows ? empty('هنوز دانشجویی به این کلاس اضافه نشده است.') : ''));
   }
 
   function sessionsPage() {
@@ -662,17 +687,20 @@
           break;
         }
         case 'enroll-student': {
-          const found = await run(client.from('profiles').select('id,full_name,student_code,role,approval_status')
-            .eq('student_code',v('student_code')).limit(1));
-          const student = found[0];
-          if (!student || student.role !== 'student') throw new Error('دانشجویی با این کد پیدا نشد.');
-          if (student.approval_status !== 'approved') throw new Error('حساب دانشجو هنوز توسط استاد تأیید نشده است.');
-          if (!selectedClassId) selectedClassId = data.classes[0] ? data.classes[0].id : '';
-          if (!selectedClassId) throw new Error('ابتدا کلاس را انتخاب کنید.');
-          await run(client.from('class_enrollments').insert({
-            class_id:selectedClassId,student_id:student.id,status:'active',enrolled_by:profile.id
-          }));
-          toast('دانشجو به کلاس اضافه شد.');
+          if (!isStaff()) throw new Error('دسترسی غیرمجاز.');
+          const classId = selectedClassId || (data.classes[0] && data.classes[0].id);
+          if (!classId) throw new Error('ابتدا کلاس را انتخاب کنید.');
+          const ids = [...new Set(f.getAll('student_ids').map(String))];
+          if (!ids.length) throw new Error('حداقل یک دانشجو انتخاب کنید.');
+          const found = await run(client.from('profiles').select('id,role,approval_status').in('id',ids));
+          if (found.length !== ids.length || found.some(p => p.role !== 'student' || p.approval_status !== 'approved')) throw new Error('فقط دانشجویان تأیید شده قابل افزودن هستند.');
+          const existing = await run(client.from('class_enrollments').select('student_id').eq('class_id',classId).in('student_id',ids));
+          const fresh = ids.filter(id => !existing.some(e => e.student_id === id));
+          if (!fresh.length) throw new Error('دانشجویان انتخاب‌شده قبلاً عضو کلاس هستند.');
+          await run(client.from('class_enrollments').insert(fresh.map(id => ({
+            class_id:classId,student_id:id,status:'active',enrolled_by:profile.id
+          }))));
+          toast(fa(fresh.length) + ' دانشجو به کلاس اضافه شد.');
           break;
         }
         case 'create-session': {
