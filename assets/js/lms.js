@@ -707,6 +707,7 @@
       if(!cfg.device_policy||!Number.isInteger(cfg.offline_days))out+=card('تنظیمات دسترسی دستگاه‌ها','',empty('صدور واقعی تا تأیید ظرفیت دستگاه‌ها و مدت استفاده آفلاین موقتاً متوقف است.'));
       const students=videoData.students||[];
       const eligible=students.filter(e=>cfg.device_policy&&Number.isInteger(cfg.offline_days)&&e.status==='active'&&!e.license&&byId(data.profiles,e.student_id)?.approval_status==='approved');
+      const restricted=students.filter(e=>e.status==='active'&&e.license?.state==='issued'&&!['0-','-1','-0'].includes(e.license.access_limit)&&byId(data.profiles,e.student_id)?.approval_status==='approved');
       const rows=students.map(e=>{
         const p=byId(data.profiles,e.student_id),l=e.license;
         let buttons='';
@@ -715,10 +716,11 @@
           if(e.status==='active')buttons+=actionBtn('تنظیم دسترسی','video-access',e.student_id,'');
           if(l.access_limit!=='0')buttons+=actionBtn('قطع دسترسی','video-revoke',e.student_id,'');
         }
-        return '<tr><td>'+esc(studentName(e.student_id))+'</td><td>'+esc(p?.student_code||'—')+'</td><td>'+statusTag(e.status==='active'?'عضو فعال':'تعلیق','blue')+'</td><td>'+statusTag(l?stateLabels[l.state]||l.state:'صادر نشده',l?.state==='issued'?'green':'amber')+'</td><td>'+esc(l?.access_limit??'—')+'</td><td><div class="lms-card-actions">'+buttons+'</div></td></tr>';
+        return '<tr><td>'+esc(studentName(e.student_id))+'</td><td>'+esc(p?.student_code||'—')+'</td><td>'+statusTag(e.status==='active'?'عضو فعال':'تعلیق','blue')+'</td><td>'+statusTag(l?stateLabels[l.state]||l.state:'صادر نشده',l?.state==='issued'?'green':'amber')+'</td><td>'+esc(l?.state==='issued'&&['0-','-1','-0'].includes(l.access_limit)?'کامل':l?.access_limit??'—')+'</td><td><div class="lms-card-actions">'+buttons+'</div></td></tr>';
       }).join('');
-      return out+card('لایسنس‌های دانشجویان','حد دسترسی ۰ یعنی بدون محتوا؛ ۱- یعنی تمام محتوا. صدور اولیه با حد دسترسی صفر انجام می‌شود.',
+      return out+card('لایسنس‌های دانشجویان','لایسنس جدید با دسترسی کامل به ویدئوهای دوره صادر می‌شود. امکان قطع یا تنظیم دسترسی توسط مدرس محفوظ است.',
         (eligible.length?actionBtn('صدور برای '+fa(eligible.length)+' دانشجوی بدون لایسنس','video-batch','','primary'):'')+
+        (restricted.length?actionBtn('دسترسی کامل برای '+fa(restricted.length)+' لایسنس قبلی','video-full-batch','','primary'):'')+
         '<div class="lms-table-wrap"><table><thead><tr><th>دانشجو</th><th>کد دانشجویی</th><th>عضویت</th><th>لایسنس</th><th>حد دسترسی</th><th>عملیات</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
         (!rows?empty('دانشجویی عضو کلاس نیست.'):'')+
         '<div class="lms-note">واترمارک از شماره همراه ثبت‌شده دانشجو دریافت می‌شود. در صورت نتیجه نامشخص، صدور مجدد خودکار انجام نمی‌شود. قطع دسترسی در اسپات‌پلیر ممکن است برای دستگاه‌های آفلاین با تأخیر اعمال شود.</div>');
@@ -726,7 +728,7 @@
     if(!cfg)return out+empty('هنوز دوره ویدئویی برای این کلاس تعریف نشده است.');
     const l=videoData.license;
     if(!l&&!cfg.issuance_ready)return out+card('دریافت لایسنس اختصاصی','',empty('تنظیمات دستگاه و پخش آفلاین در حال آماده‌سازی است. پس از تأیید، دریافت لایسنس فعال می‌شود.'));
-    if(!l)return out+card('دریافت لایسنس اختصاصی','برای این کلاس فقط یک بار لایسنس اختصاصی ایجاد می‌شود.', '<p>با انتخاب دکمه زیر لایسنس شما به‌صورت خودکار صادر می‌شود. نیازی به درخواست از استاد نیست.</p>'+actionBtn('دریافت لایسنس اختصاصی','video-self-issue','','primary'));
+    if(!l)return out+card('دریافت لایسنس اختصاصی','برای این کلاس فقط یک بار لایسنس اختصاصی ایجاد می‌شود.', '<p>با انتخاب دکمه زیر لایسنس شما با دسترسی کامل به ویدئوهای دوره صادر می‌شود. نیازی به درخواست از استاد نیست.</p>'+actionBtn('دریافت لایسنس اختصاصی','video-self-issue','','primary'));
     if(l.state!=='issued')return out+empty(stateLabels[l.state]||'در انتظار آماده‌سازی لایسنس');
     if(!l.license_key)return out+card('لایسنس اختصاصی','لایسنس صادر شده است.',empty('هنوز محتوایی برای شما آزاد نشده است.'));
     return out+card('لایسنس اختصاصی شما','این لایسنس شخصی است؛ آن را با دیگران به اشتراک نگذارید.',
@@ -772,8 +774,12 @@
       return;
     }
     if(!isStaff()||!videoData?.config)return;
-    let list=[],limit='';
-    if(action==='video-batch'){
+    let list=[],limit='',accessBatch=false;
+    if(action==='video-full-batch'){
+      list=(videoData.students||[]).filter(e=>e.status==='active'&&e.license?.state==='issued'&&!['0-','-1','-0'].includes(e.license.access_limit)&&byId(data.profiles,e.student_id)?.approval_status==='approved').map(e=>e.student_id);
+      if(!list.length||!confirm('دسترسی کامل برای '+fa(list.length)+' لایسنس قبلی فعال شود؟ این کار دسترسی‌های صفر و محدود این دانشجویان را نیز باز می‌کند. لایسنس جدید صادر نمی‌شود.'))return;
+      accessBatch=true;limit='0-';
+    }else if(action==='video-batch'){
       list=(videoData.students||[]).filter(e=>e.status==='active'&&!e.license&&byId(data.profiles,e.student_id)?.approval_status==='approved').map(e=>e.student_id);
       if(!list.length||!confirm('صدور '+list.length+' لایسنس واقعی ممکن است هزینه داشته باشد. ادامه می‌دهید؟'))return;
     }else if(action==='video-issue'){
@@ -783,18 +789,18 @@
       if(action==='video-revoke'){if(!confirm('دسترسی ویدئویی '+studentName(id)+' قطع شود؟'))return;limit='0';}
       else {
         const old=videoData.students.find(e=>e.student_id===id)?.license?.access_limit||'0';
-        const value=prompt('حد دسترسی را وارد کنید: 0 بدون دسترسی، -1 تمام محتوا، یا مثلاً 1-3 برای ویدئوهای اول تا سوم.',old);
+        const value=prompt('حد دسترسی را وارد کنید: 0 بدون دسترسی، 0- تمام محتوا، یا مثلاً 1-3 برای ویدئوهای اول تا سوم.',old);
         if(value===null)return;
         limit=value.trim().replace(/[۰-۹٠-٩]/g,d=>'0123456789'['۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d)%10]);
-        if(!/^(0|-1|[1-9][0-9]{0,3}|[1-9][0-9]{0,3}-[1-9][0-9]{0,3})$/.test(limit)){toast('حد دسترسی نامعتبر است.');return;}
+        if(!/^(0|0-|-0|-1|[1-9][0-9]{0,3}|[1-9][0-9]{0,3}-[1-9][0-9]{0,3})$/.test(limit)){toast('حد دسترسی نامعتبر است.');return;}
       }
     }else return;
     videoBusy=true;button.disabled=true;
     try{
       if(list.length){
         let ok=0,failed=0;
-        for(const student_id of list){try{await videoCall('issue',classId,{student_id});ok++;}catch(e){failed++;if(list.length===1)throw e;}}
-        toast('نتیجه صدور: '+fa(ok)+' درخواست موفق، '+fa(failed)+' نیازمند بررسی.');
+        for(const student_id of list){try{await videoCall(accessBatch?'set_access':'issue',classId,accessBatch?{student_id,limit}:{student_id});ok++;}catch(e){failed++;if(list.length===1)throw e;}}
+        toast((accessBatch?'نتیجه تغییر دسترسی: ':'نتیجه صدور: ')+fa(ok)+' درخواست موفق، '+fa(failed)+' نیازمند بررسی.');
       }else{await videoCall('set_access',classId,{student_id:id,limit});toast('حد دسترسی به‌روز شد.');}
     }catch(e){toast(e.message);}
     finally{videoBusy=false;if(page==='videos'&&selectedClassId===classId)await loadVideo();}
