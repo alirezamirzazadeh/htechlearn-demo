@@ -236,3 +236,35 @@ body{background:var(--lms-bg);color:var(--lms-ink);font-size:14px;line-height:1.
 @keyframes video-check{from{transform:scale(.6);opacity:.3}to{transform:scale(1);opacity:1}}
 @media(max-width:540px){.video-license-box{gap:9px;padding:10px;flex-wrap:wrap}.video-license-lock{width:35px;height:35px;flex-basis:35px}.video-copy-button{margin-inline-start:auto;padding:9px 11px}.video-license-mask{font-size:11px;letter-spacing:1px}.video-quick-actions{display:grid;grid-template-columns:1fr}.video-button{white-space:normal}.video-platform-grid{grid-template-columns:1fr}.video-download-dialog{padding:17px}}
 @media(prefers-reduced-motion:reduce){.video-button,.video-button svg,.video-platform{transition:none!important}.video-download-dialog[open],.video-download-dialog[open] .video-platform,.video-copy-button.is-copied svg{animation:none!important}}
+
+/* Student materials library: two-level expandable groups */
+.material-library{display:grid;gap:16px}
+.material-panel{min-width:0;border:1px solid #e4dfd2;border-radius:15px;background:#fff}
+.material-course{box-shadow:var(--lms-shadow);overflow:hidden}
+.material-panel>summary{list-style:none;display:flex;align-items:center;gap:14px;cursor:pointer;padding:17px 19px;color:var(--lms-navy);transition:background .18s ease;user-select:none}
+.material-panel>summary::-webkit-details-marker{display:none}
+.material-panel>summary:hover{background:#fbf8f0}
+.material-panel>summary:focus-visible{outline:2px solid #a9833d;outline-offset:-3px;border-radius:12px}
+.material-panel[open]>summary{background:#faf7ef}
+.material-panel-icon{width:45px;height:45px;flex:0 0 45px;display:grid;place-items:center;background:#f2ecdd;color:#92702c;border-radius:11px;transition:transform .2s ease}
+.material-panel>summary:hover .material-panel-icon{transform:translateY(-2px)}
+.material-panel-title{display:flex;flex-direction:column;flex:1;min-width:0;gap:3px;overflow-wrap:anywhere}
+.material-panel-title strong{font-size:15px;font-weight:700;line-height:1.8}
+.material-panel-title small{font-size:11px;color:var(--lms-muted)}
+.material-count{white-space:nowrap;font-size:11px;font-weight:600;border:1px solid #e5dfd0;background:#f8f5ed;color:#765c28;border-radius:8px;padding:4px 9px}
+.material-chevron{width:30px;height:30px;display:grid;place-items:center;flex:0 0 30px;color:#94712c;border-radius:8px;background:#f1ecdf;transition:transform .22s ease}
+.material-panel[open]>summary>.material-chevron{transform:rotate(180deg)}
+.material-panel-body{padding:14px 18px 18px}
+.material-course>.material-panel-body{display:grid;gap:10px;background:#fdfcf9;border-top:1px solid #ebe6da}
+.material-session{border-radius:11px;overflow:hidden}
+.material-session>summary{padding:12px 14px;gap:11px}
+.material-session .material-panel-icon{width:36px;height:36px;flex-basis:36px;border-radius:9px}
+.material-session .material-panel-title strong{font-size:13px}
+.material-session>.material-panel-body{border-top:1px solid #ebe6da;background:#fff;padding:14px}
+.material-session .lms-card{box-shadow:none;border:1px solid #e8e2d6;background:#fff}
+.material-session .lms-grid.two{gap:12px}
+.material-session .lms-card:hover{transform:none;box-shadow:0 4px 14px rgba(20,36,58,.05)}
+.material-panel[open]>.material-panel-body{animation:material-expand-in .24s ease both}
+@keyframes material-expand-in{from{opacity:0;translate:0 -5px}to{opacity:1;translate:0 0}}
+@media(max-width:760px){.material-panel>summary{padding:12px 10px;gap:9px}.material-panel-icon{width:36px;height:36px;flex-basis:36px}.material-panel-title strong{font-size:13px}.material-count{font-size:10px;padding:3px 6px}.material-chevron{width:25px;height:25px;flex-basis:25px}.material-panel-body,.material-session>.material-panel-body{padding:10px}.material-session>summary{padding:10px 8px}.material-session .material-panel-icon{width:30px;height:30px;flex-basis:30px}}
+@media(prefers-reduced-motion:reduce){.material-panel>summary,.material-panel-icon,.material-chevron{transition:none!important}.material-panel[open]>.material-panel-body{animation:none!important}}
