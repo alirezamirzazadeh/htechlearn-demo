@@ -11,6 +11,7 @@
   let page = 'dashboard';
   let selectedClassId = '';
   let selectedStudentId = '';
+  let openMaterialPanels = new Set();
   let busy = false;
   let videoData = null, videoError = '', videoRequest = 0, videoBusy = false;
   let data = {
@@ -359,8 +360,36 @@
           '<div class="lms-form-actions">' + formEnd('ذخیره منبع') + '</div></form>') +
         materialsCards(list,true);
     }
-    return heading('منابع آموزشی','منابعی نمایش داده می‌شوند که استاد منتشر کرده و جلسه مرتبط با آن‌ها برگزار شده باشد.') +
-      materialsCards(data.materials,false);
+    return studentMaterialsPage();
+  }
+
+  function materialPanel(key,kind,title,subtitle,count,body){
+    const icon = kind==='course'
+      ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5C9 3.5 5.5 3.5 3 5v14c3-1.5 6-1.5 9 .5 3-2 6-2 9-.5V5c-2.5-1.5-6-1.5-9 .5zM12 5.5v14"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>';
+    return '<details class="material-panel material-'+kind+'" data-material-panel="'+esc(key)+'"'+(openMaterialPanels.has(key)?' open':'')+'>'+
+      '<summary><span class="material-panel-icon">'+icon+'</span><span class="material-panel-title"><strong>'+esc(title)+'</strong><small>'+esc(subtitle)+'</small></span>'+
+      '<span class="material-count">'+fa(count)+' منبع</span><span class="material-chevron" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>'+
+      '<div class="material-panel-body">'+body+'</div></details>';
+  }
+
+  function studentMaterialsPage(){
+    const activeIds=new Set(data.enrollments.filter(e=>e.student_id===profile.id&&e.status==='active').map(e=>e.class_id));
+    const classes=data.classes.filter(c=>activeIds.has(c.id)).slice().sort((a,b)=>classTitle(a).localeCompare(classTitle(b),'fa'));
+    const intro=heading('منابع آموزشی','درس خود را انتخاب کنید و سپس منابع هر جلسه را مشاهده کنید.');
+    if(!classes.length)return intro+empty('هنوز در کلاس فعالی عضو نیستید.');
+    return intro+'<div class="material-library">'+classes.map(c=>{
+      const sessions=data.sessions.filter(s=>s.class_id===c.id&&s.status==='held').slice().sort((a,b)=>Number(a.session_number)-Number(b.session_number));
+      const sessionIds=new Set(sessions.map(s=>s.id));
+      const list=data.materials.filter(m=>m.class_id===c.id&&m.is_published===true&&(!m.session_id||sessionIds.has(m.session_id)));
+      const general=list.filter(m=>!m.session_id);
+      const items=(general.length?materialPanel('general:'+c.id,'session','منابع عمومی درس','منابع بدون جلسه مشخص',general.length,materialsCards(general,false)):'')+
+        sessions.map(s=>{
+          const materials=list.filter(m=>m.session_id===s.id);
+          return materialPanel('session:'+s.id,'session','جلسه '+fa(s.session_number)+(s.title?' — '+s.title:''),'جلسه برگزار شده',materials.length,materials.length?materialsCards(materials,false):empty('هنوز منبعی برای این جلسه منتشر نشده است.'));
+        }).join('');
+      return materialPanel('class:'+c.id,'course',classTitle(c),fa(sessions.length)+' جلسه برگزار شده',list.length,items||empty('هنوز منبعی برای شما آزاد نشده است.'));
+    }).join('')+'</div>';
   }
 
   function materialsCards(list, teacher) {
@@ -811,6 +840,9 @@
   }
 
   function render() {
+    if(page==='materials'&&!isStaff()&&root.querySelector('.material-library')){
+      openMaterialPanels=new Set(Array.from(root.querySelectorAll('details[data-material-panel][open]'),el=>el.dataset.materialPanel));
+    }
     shell();
     const host = $('.lms-content');
     if (host) host.innerHTML = pageBody();
@@ -1061,6 +1093,7 @@
       } else if (action === 'open-class') {
         selectedClassId = id;
         page = isStaff() ? 'students' : 'materials';
+        if(!isStaff())openMaterialPanels=new Set(['class:'+id]);
         render();
       } else if (action === 'class-students') {
         selectedClassId = id;
@@ -1120,6 +1153,7 @@
 
   async function mount(userProfile, supabaseClient) {
     profile = userProfile;
+    openMaterialPanels=new Set();
     client = supabaseClient;
     page = 'dashboard';
     try {
