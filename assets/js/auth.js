@@ -71,7 +71,7 @@
   let currentProfile = null;
   let mode = 'login';
   let passwordSetup = false;
-  let loginMethod='email', identifierKind='phone', loginReady={enabled:false,sms:false};
+  let loginMethod='password', identifierKind='phone', loginReady={enabled:false,sms:false};
   let otpStage=false, otpIdentifier='', otpReadyAt=0, otpExpiresAt=0, otpTimer=null;
   function resetOtp(){otpStage=false;otpIdentifier='';otpReadyAt=0;otpExpiresAt=0;}
   async function identifierCall(body){
@@ -88,7 +88,7 @@
     const submit=document.getElementById('auth-submit'), notice=document.getElementById('identifier-notice');
     if(!notice||!submit||mode!=='login'||loginMethod==='email')return;
     const ready=loginReady.enabled&&(loginMethod!=='otp'||loginReady.sms);
-    notice.textContent=ready?'ابتدا شماره همراه ثبت‌شده خود را در پروفایل تأیید کنید.':'این روش در حال آماده‌سازی است؛ فعلاً از ورود با ایمیل استفاده کنید.';
+    notice.textContent=ready?'ابتدا شماره همراه ثبت‌شده خود را در پروفایل تأیید کنید.':'این روش در حال آماده‌سازی است. کاربران فعلی از بخش فراموشی یا تعیین رمز عبور وارد شوند.';
     if(!ready)submit.disabled=true;
     else if(!otpStage)submit.disabled=false;
   }
@@ -183,13 +183,13 @@
     frame(`
       <section class="auth-card">
         <span class="auth-eyebrow">سامانه آموزشی دکتر علیرضا میرزازاده</span>
-        <h2>${signup ? 'ایجاد حساب دانشجویی' : 'ورود به حساب کاربری'}</h2>
+        <h2>${signup ? 'ایجاد حساب دانشجویی' : loginMethod==='email'?'ورود موقت کاربران فعلی':'ورود به حساب کاربری'}</h2>
         <p class="auth-muted">${signup ? 'اطلاعات خود را وارد کنید. پس از تأیید ایمیل و تأیید عضویت توسط مدیر سامانه، امکان ورود خواهید داشت.' : 'روش ورود به حساب خود را انتخاب کنید.'}</p>
         <div class="auth-tabs">
           <button type="button" class="${!signup?'active':''}" id="tab-login">ورود</button>
           <button type="button" class="${signup?'active':''}" id="tab-signup">ثبت‌نام دانشجو</button>
         </div>
-        ${!signup?`<div class="auth-methods" role="group" aria-label="روش ورود"><button type="button" data-login-method="password" aria-pressed="${loginMethod==='password'}" class="${loginMethod==='password'?'active':''}">رمز عبور</button><button type="button" data-login-method="otp" aria-pressed="${loginMethod==='otp'}" class="${loginMethod==='otp'?'active':''}">رمز یک‌بارمصرف</button><button type="button" data-login-method="email" aria-pressed="${loginMethod==='email'}" class="${loginMethod==='email'?'active':''}">ورود با ایمیل</button></div>`:''}
+        ${!signup?`<div class="auth-methods" role="group" aria-label="روش ورود"><button type="button" data-login-method="password" aria-pressed="${loginMethod==='password'}" class="${loginMethod==='password'?'active':''}">رمز عبور</button><button type="button" data-login-method="otp" aria-pressed="${loginMethod==='otp'}" class="${loginMethod==='otp'?'active':''}">رمز یک‌بارمصرف</button></div>`:''}
         <div id="auth-feedback" role="status"></div>
         <form class="auth-form" id="auth-form">
           ${signup ? `
@@ -208,7 +208,7 @@
         ${!signup ? '<button type="button" id="forgot-password" class="register-link">فراموشی یا تعیین رمز عبور</button>' : ''}
         <p class="auth-note">اطلاعات حساب در سرویس احراز هویت Supabase نگهداری می‌شود. رمز عبور هرگز در کد سایت ذخیره نمی‌شود.</p>
       </section>`);
-    document.getElementById('tab-login').onclick = () => { mode='login'; authForm(); };
+    document.getElementById('tab-login').onclick = () => { mode='login'; loginMethod='password'; resetOtp(); authForm(); };
     document.getElementById('tab-signup').onclick = () => { mode='signup'; authForm(); };
     document.getElementById('auth-form').onsubmit = submitAuth;
     const nationalInput=document.getElementById('national_code');
@@ -351,9 +351,10 @@
 
 
   function recoveryRequest(email = '') {
-    frame('<section class="auth-card"><h2>تعیین یا بازیابی رمز عبور</h2><p class="auth-muted">ایمیل حساب خود را وارد کنید تا لینک امن تعیین رمز ارسال شود.</p><div id="recovery-feedback" role="status"></div><form id="recovery-form" class="auth-form"><label for="recovery-email">ایمیل</label><input id="recovery-email" type="email" required autocomplete="email"><button class="auth-btn" type="submit">ارسال لینک تعیین رمز عبور</button></form><button type="button" id="recovery-back" class="register-link">بازگشت به ورود</button></section>');
+    frame('<section class="auth-card"><h2>تعیین یا بازیابی رمز عبور</h2><p class="auth-muted">ایمیل حساب خود را وارد کنید تا لینک امن تعیین رمز ارسال شود.</p><div id="recovery-feedback" role="status"></div><form id="recovery-form" class="auth-form"><label for="recovery-email">ایمیل</label><input id="recovery-email" type="email" required autocomplete="email"><button class="auth-btn" type="submit">ارسال لینک تعیین رمز عبور</button></form><button type="button" id="recovery-back" class="register-link">بازگشت به ورود</button><button type="button" id="temporary-email-login" class="register-link">ورود موقت با ایمیل (کاربران فعلی)</button></section>');
     document.getElementById('recovery-email').value = email;
-    document.getElementById('recovery-back').onclick = () => { mode='login'; authForm(); };
+    document.getElementById('recovery-back').onclick = () => { mode='login'; loginMethod='password'; resetOtp(); authForm(); };
+    document.getElementById('temporary-email-login').onclick = () => { mode='login'; loginMethod='email'; resetOtp(); authForm(); };
     document.getElementById('recovery-form').onsubmit = async event => {
       event.preventDefault();
       const button = event.currentTarget.querySelector('button');
