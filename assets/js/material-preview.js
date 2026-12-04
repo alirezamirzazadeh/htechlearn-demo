@@ -1,198 +1,42 @@
-/* HTech Learn — secure learning-material preview
- * Uses the authenticated Supabase client and signed URLs from the private bucket.
- */
+/* HTech Learn — private material preview, Office support */
 (() => {
   'use strict';
-
-  const BUCKET = 'htech-course-files';
-  const CLIENT_KEY = '__HTECH_LMS_CLIENT__';
-  const STYLE_ID = 'htech-material-preview-styles';
-  let busy = false;
-
-  if (window.supabase && typeof window.supabase.createClient === 'function') {
-    const originalCreateClient = window.supabase.createClient.bind(window.supabase);
-    window.supabase.createClient = (...args) => {
-      const client = originalCreateClient(...args);
-      window[CLIENT_KEY] = client;
-      return client;
-    };
+  const BUCKET='htech-course-files', CLIENT_KEY='__HTECH_LMS_CLIENT__';
+  const MAX_BYTES=20*1024*1024;
+  let busy=false, active=null;
+  if(window.supabase && typeof window.supabase.createClient==='function'){
+    const original=window.supabase.createClient.bind(window.supabase);
+    window.supabase.createClient=(...args)=>{const c=original(...args);window[CLIENT_KEY]=c;return c;};
   }
-
-  function addStyles() {
-    if (document.getElementById(STYLE_ID)) return;
-    const style = document.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = [
-      '.htech-preview-btn{border:1px solid #c7a64b!important;background:#fff!important;color:#142b46!important;border-radius:10px!important;padding:9px 14px!important;font:inherit!important;font-size:12px!important;cursor:pointer!important}',
-      '.htech-preview-btn:hover{background:#fbf7e9!important}',
-      '.htech-preview-overlay{position:fixed;inset:0;z-index:99999;background:rgba(8,20,35,.78);display:flex;align-items:center;justify-content:center;padding:18px}',
-      '.htech-preview-dialog{width:min(1080px,96vw);height:min(850px,92vh);background:#fff;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.35)}',
-      '.htech-preview-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:#142b46;color:#fff}',
-      '.htech-preview-head strong{font-size:14px;line-height:1.8}',
-      '.htech-preview-close{border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}',
-      '.htech-preview-body{flex:1;min-height:0;background:#f4f6f9;display:flex;align-items:center;justify-content:center}',
-      '.htech-preview-body iframe{width:100%;height:100%;border:0;background:#fff}',
-      '.htech-preview-body img{max-width:100%;max-height:100%;object-fit:contain}',
-      '.htech-preview-body video{width:100%;height:100%;background:#111}',
-      '.htech-preview-message{padding:28px;text-align:center;color:#26384b;line-height:2}',
-      '.htech-preview-message a{display:inline-block;margin-top:12px;background:#142b46;color:#fff;padding:10px 18px;border-radius:9px;text-decoration:none}',
-      '.htech-material-release-hint{margin:14px 0;padding:13px 16px;border:1px solid #e6d8a8;background:#fffaf0;color:#6b5720;border-radius:12px;font-size:12px;line-height:2}',
-      '@media(max-width:640px){.htech-preview-overlay{padding:6px}.htech-preview-dialog{width:100%;height:94vh;border-radius:10px}.htech-preview-head{padding:10px 12px}}'
-    ].join('');
-    document.head.appendChild(style);
-  }
-
-  function closePreview() {
-    const overlay = document.querySelector('.htech-preview-overlay');
-    if (overlay) overlay.remove();
-    document.body.style.overflow = '';
-  }
-
-  function showPreview(title, bodyHtml) {
-    closePreview();
-    addStyles();
-    const overlay = document.createElement('div');
-    overlay.className = 'htech-preview-overlay';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', 'پیش‌نمایش منبع آموزشی');
-    overlay.innerHTML =
-      '<section class="htech-preview-dialog" dir="rtl">' +
-        '<header class="htech-preview-head"><strong>' + escapeHtml(title || 'پیش‌نمایش منبع آموزشی') + '</strong>' +
-        '<button type="button" class="htech-preview-close" data-preview-close>بستن</button></header>' +
-        '<div class="htech-preview-body">' + bodyHtml + '</div></section>';
-    overlay.addEventListener('click', event => {
-      if (event.target === overlay || event.target.closest('[data-preview-close]')) closePreview();
-    });
-    document.body.appendChild(overlay);
-    document.body.style.overflow = 'hidden';
-  }
-
-  function escapeHtml(value) {
-    return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
-      '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-    }[ch]));
-  }
-
-  function safeHttpUrl(value) {
-    let parsed;
-    try { parsed = new URL(value); } catch (_) { throw new Error('نشانی منبع معتبر نیست.'); }
-    if (!['https:', 'http:'].includes(parsed.protocol)) {
-      throw new Error('فقط نشانی‌های HTTP و HTTPS برای پیش‌نمایش مجاز هستند.');
-    }
-    return parsed.href;
-  }
-
-  async function openMaterialPreview(id) {
-    if (busy) return;
-    busy = true;
-    try {
-      const client = window[CLIENT_KEY];
-      if (!client) throw new Error('اتصال به پایگاه داده برقرار نیست؛ صفحه را تازه‌سازی کنید.');
-      const { data: material, error } = await client.from('materials')
-        .select('id,title,material_type,storage_path,external_url')
-        .eq('id', id)
-        .single();
-      if (error) throw error;
-      if (!material) throw new Error('منبع پیدا نشد یا دسترسی آن آزاد نیست.');
-
-      if (material.material_type === 'link' || material.material_type === 'video') {
-        const externalUrl = safeHttpUrl(material.external_url || '');
-        if (material.material_type === 'link') {
-          showPreview(material.title,
-            '<div class="htech-preview-message">این منبع در یک وب‌سایت دیگر قرار دارد.<br>' +
-            '<a href="' + escapeHtml(externalUrl) + '" target="_blank" rel="noopener noreferrer">باز کردن منبع در زبانه جدید</a></div>');
-        } else {
-          showPreview(material.title,
-            '<iframe src="' + escapeHtml(externalUrl) + '" title="' + escapeHtml(material.title) +
-            '" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>');
-        }
-        return;
-      }
-
-      if (material.material_type !== 'file' || !material.storage_path) {
-        throw new Error('این نوع منبع پیش‌نمایش فایل ندارد.');
-      }
-
-      const { data: signed, error: signedError } = await client.storage
-        .from(BUCKET).createSignedUrl(material.storage_path, 1800);
-      if (signedError) throw signedError;
-      const url = safeHttpUrl(signed && signed.signedUrl);
-      const path = material.storage_path.toLowerCase();
-      if (path.endsWith('.pdf')) {
-        showPreview(material.title,
-          '<iframe src="' + escapeHtml(url) + '#toolbar=1&navpanes=0" title="' + escapeHtml(material.title) + '"></iframe>');
-      } else if (/\.(png|jpe?g|webp|gif)$/i.test(path)) {
-        showPreview(material.title, '<img src="' + escapeHtml(url) + '" alt="' + escapeHtml(material.title) + '">');
-      } else if (path.endsWith('.mp4')) {
-        showPreview(material.title,
-          '<video controls playsinline preload="metadata"><source src="' + escapeHtml(url) +
-          '" type="video/mp4">مرورگر شما از پخش ویدئو پشتیبانی نمی‌کند.</video>');
-      } else {
-        showPreview(material.title,
-          '<div class="htech-preview-message">پیش‌نمایش مستقیم این قالب در مرورگر پشتیبانی نمی‌شود؛ فایل را دریافت و با نرم‌افزار مناسب باز کنید.<br>' +
-          '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer" download>دریافت فایل</a></div>');
-      }
-    } catch (error) {
-      showPreview('خطا در نمایش منبع',
-        '<div class="htech-preview-message">' + escapeHtml(error.message || 'نمایش منبع ناموفق بود.') + '</div>');
-    } finally {
-      busy = false;
-    }
-  }
-
-  function enhanceMaterials() {
-    const root = document.getElementById('app');
-    if (!root) return;
-
-    root.querySelectorAll('button[data-action="open-material"][data-id]').forEach(downloadButton => {
-      const id = downloadButton.getAttribute('data-id');
-      if (!id || Array.from(downloadButton.parentElement.querySelectorAll('[data-preview-material]'))
-        .some(button => button.getAttribute('data-preview-material') === id)) return;
-      const previewButton = document.createElement('button');
-      previewButton.type = 'button';
-      previewButton.className = 'htech-preview-btn';
-      previewButton.textContent = 'پیش‌نمایش';
-      previewButton.setAttribute('data-preview-material', id);
-      downloadButton.insertAdjacentElement('afterend', previewButton);
-    });
-
-    const content = root.querySelector('.lms-content');
-    if (content && content.textContent.includes('هنوز منبعی برای شما آزاد نشده است.') &&
-        !content.querySelector('.htech-material-release-hint')) {
-      const empty = Array.from(content.querySelectorAll('.lms-empty')).find(node =>
-        node.textContent.includes('هنوز منبعی برای شما آزاد نشده است.'));
-      if (empty) {
-        const hint = document.createElement('div');
-        hint.className = 'htech-material-release-hint';
-        hint.textContent = 'اگر انتظار دارید منبعی اینجا نمایش داده شود، از استاد بخواهید انتشار منبع را فعال کند و در صورت اتصال منبع به جلسه، وضعیت آن جلسه را در پنل مدرس روی «برگزار شده» قرار دهد. سپس صفحه را به‌روزرسانی کنید.';
-        empty.insertAdjacentElement('afterend', hint);
-      }
-    }
-  }
-
-  document.addEventListener('click', event => {
-    const button = event.target.closest('[data-preview-material]');
-    if (button) {
-      event.preventDefault();
-      openMaterialPreview(button.getAttribute('data-preview-material'));
-    } else if (event.target.closest('[data-preview-close]')) {
-      closePreview();
-    }
-  });
-
-  function start() {
-    addStyles();
-    const root = document.getElementById('app');
-    if (!root) return;
-    const observer = new MutationObserver(enhanceMaterials);
-    observer.observe(root, { childList: true, subtree: true });
-    enhanceMaterials();
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', start, { once: true });
-  } else {
-    start();
-  }
+  function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
+  function safeUrl(value){const u=new URL(value);if(!['https:','http:'].includes(u.protocol))throw Error('نشانی منبع معتبر نیست.');return u.href;}
+  function addStyles(){if(document.getElementById('htech-material-preview-styles'))return;const s=el('style');s.id='htech-material-preview-styles';s.textContent=`
+.htech-preview-btn{border:1px solid #c7a64b!important;background:#fff!important;color:#142b46!important;border-radius:10px!important;padding:9px 14px!important;font:inherit!important;font-size:12px!important;cursor:pointer!important}.htech-preview-btn:hover{background:#fbf7e9!important}
+.htech-preview-overlay{position:fixed;inset:0;z-index:99999;background:rgba(8,20,35,.78);display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}.htech-preview-dialog{width:min(1080px,96vw);height:min(850px,92vh);background:#fff;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.35);animation:ht-preview-in .2s ease both}.htech-preview-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:#142b46;color:#fff}.htech-preview-head strong{font-size:14px;line-height:1.8;overflow-wrap:anywhere}.htech-preview-controls{display:flex;gap:8px;align-items:center;flex-shrink:0}.htech-preview-close,.ht-download{border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff!important;border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit;text-decoration:none!important;font-size:12px}.htech-preview-body{flex:1;min-height:0;background:#f4f6f9;display:flex;flex-direction:column;overflow:auto}.htech-preview-body iframe{width:100%;height:100%;border:0;background:#fff;flex:1}.htech-preview-body img{max-width:100%;max-height:100%;object-fit:contain;margin:auto}.htech-preview-body video{width:100%;height:100%;background:#111}.htech-preview-message{margin:auto;padding:24px;text-align:center;color:#26384b;line-height:2}.htech-preview-message a{display:inline-block;margin-top:12px;background:#142b46;color:#fff;padding:10px 18px;border-radius:9px;text-decoration:none}.ht-office-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;border-bottom:1px solid #e3dccb;background:#fff}.ht-office-bar button,.ht-office-bar select{font:inherit;border:1px solid #d8caa8;border-radius:8px;padding:6px 12px;background:#fff;color:#142b46;cursor:pointer}.ht-office-bar button:disabled{opacity:.4;cursor:default}.ht-office-note{font-size:11px;color:#6b7280;padding:8px 14px;margin:0;background:#fcfaf4}.ht-office-scroll{flex:1;min-height:0;overflow:auto;padding:12px;overscroll-behavior:contain}.ht-grid{border-collapse:separate;border-spacing:0;background:#fff;font-size:12px;width:max-content;min-width:100%;direction:ltr}.ht-grid th,.ht-grid td{border-bottom:1px solid #e0e5eb;border-right:1px solid #e0e5eb;padding:6px 12px;min-width:90px;max-width:420px;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:top;line-height:1.7}.ht-grid th{background:#eaeef3;color:#26384b;position:sticky;top:0;z-index:1;text-align:center;font-weight:600}.ht-grid tbody th{position:sticky;left:0;top:auto;min-width:40px}.ht-grid thead th:first-child{left:0;z-index:2;min-width:40px}.ht-doc-page{max-width:800px;margin:0 auto 12px;background:#fff;border:1px solid #e3dccb;padding:clamp(16px,4vw,48px);line-height:2;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 4px 18px #14243a0c}.ht-doc-page p{margin:0 0 12px}.ht-doc-page table{width:100%;border-collapse:collapse;margin:12px 0}.ht-doc-page td{border:1px solid #cbd5e1;padding:6px;vertical-align:top}.ht-slide-page{min-height:220px;border-top:4px solid #c9a44c}.ht-slide-page h3{margin:0 0 18px;color:#142b46}.htech-material-release-hint{margin:14px 0;padding:13px 16px;border:1px solid #e6d8a8;background:#fffaf0;color:#6b5720;border-radius:12px;font-size:12px;line-height:2}@keyframes ht-preview-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}@media(max-width:640px){.htech-preview-overlay{padding:6px}.htech-preview-dialog{width:100%;height:94vh;border-radius:10px}.htech-preview-head{padding:10px}.htech-preview-controls{gap:4px}.ht-office-scroll{padding:5px}}@media(prefers-reduced-motion:reduce){.htech-preview-dialog{animation:none}}
+`;document.head.appendChild(s);}
+  function closePreview(){if(!active)return;const a=active;active=null;a.controller.abort();if(a.worker)a.worker.terminate();if(a.workerUrl)URL.revokeObjectURL(a.workerUrl);a.overlay.remove();document.body.style.overflow=a.oldOverflow;if(a.trigger?.isConnected)a.trigger.focus();}
+  function downloadLink(url){const a=el('a','ht-download','دریافت فایل');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.download='';return a;}
+  function showPreview(title,url,trigger){closePreview();addStyles();const overlay=el('div','htech-preview-overlay'),dlg=el('section','htech-preview-dialog'),head=el('header','htech-preview-head'),controls=el('div','htech-preview-controls'),close=el('button','htech-preview-close','بستن'),body=el('div','htech-preview-body');dlg.dir='rtl';dlg.setAttribute('role','dialog');dlg.setAttribute('aria-modal','true');dlg.setAttribute('aria-label',title||'پیش‌نمایش منبع آموزشی');close.type='button';close.onclick=closePreview;if(url)controls.append(downloadLink(url));controls.append(close);head.append(el('strong','',title),controls);dlg.append(head,body);overlay.append(dlg);overlay.onclick=e=>{if(e.target===overlay)closePreview();};active={overlay,body,controller:new AbortController(),oldOverflow:document.body.style.overflow,trigger};document.body.append(overlay);document.body.style.overflow='hidden';close.focus();return active;}
+  function message(a,text,url){if(active!==a)return;const n=el('div','htech-preview-message',text);if(url){n.append(el('br'),downloadLink(url));}a.body.replaceChildren(n);}
+  async function fetchLimited(url,signal){const r=await fetch(url,{signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'});if(!r.ok)throw Error('دریافت فایل ناموفق بود.');if(Number(r.headers.get('content-length'))>MAX_BYTES)throw Error('حجم فایل برای پیش‌نمایش بیش از ۲۰ مگابایت است.');if(!r.body){const b=await r.arrayBuffer();if(b.byteLength>MAX_BYTES)throw Error('حجم فایل بیش از حد مجاز است.');return b;}const reader=r.body.getReader();let size=0;const parts=[];try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>MAX_BYTES){await reader.cancel();throw Error('حجم فایل برای پیش‌نمایش بیش از ۲۰ مگابایت است.');}parts.push(value);}}finally{reader.releaseLock();}const out=new Uint8Array(size);let pos=0;for(const p of parts){out.set(p,pos);pos+=p.byteLength;}return out.buffer;}
+  // Isolate third-party parsers from page credentials; only file bytes enter the worker.
+  const workerCode=`
+self.onmessage=async e=>{try{const {kind,bytes}=e.data;if(kind==='excel'){
+importScripts('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js');
+const wb=XLSX.read(bytes,{type:'array',sheetRows:501,cellFormula:false,cellHTML:false,cellStyles:false});const sheets=[];let budget=200000,textBudget=6000000,limited=false;
+for(const name of wb.SheetNames.slice(0,40)){const ws=wb.Sheets[name];if(!ws||!ws['!ref']){sheets.push({name,rows:[],cols:0});continue;}const r=XLSX.utils.decode_range(ws['!ref']);const full=ws['!fullref']?XLSX.utils.decode_range(ws['!fullref']):r;const rows=[],cols=Math.min(r.e.c+1,80),end=Math.min(r.e.r+1,500,Math.floor(budget/Math.max(cols,1)));budget-=end*cols;for(let row=0;row<end;row++){const cells=[];for(let col=0;col<cols;col++){const c=ws[XLSX.utils.encode_cell({r:row,c:col})];const v=c?String(c.w??c.v??'').slice(0,Math.min(3000,textBudget)):'';textBudget-=v.length;cells.push(v);}rows.push(cells);}sheets.push({name,rows,cols,truncated:full.e.r>=end||full.e.c>=cols||textBudget===0});}
+self.postMessage({ok:true,sheets,limited:wb.SheetNames.length>40||budget===0||textBudget===0});
+}else{importScripts('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js');const zip=await JSZip.loadAsync(bytes);const paths=kind==='word'?['word/document.xml']:Object.keys(zip.files).filter(n=>/^ppt\\/slides\\/slide[0-9]+\\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\\d+)/)[1])-Number(b.match(/slide(\\d+)/)[1])).slice(0,100);let total=0;const docs=[];for(const path of paths){const f=zip.file(path);if(!f)continue;if((f._data?.uncompressedSize||0)>4*1024*1024)throw Error('document too large');const xml=await f.async('string');total+=xml.length;if(total>8*1024*1024)throw Error('document too large');docs.push(xml);}if(!docs.length)throw Error('no previewable content');self.postMessage({ok:true,docs});}
+}catch(e){self.postMessage({ok:false});}};`;
+  function parseOffice(a,kind,bytes){return new Promise((resolve,reject)=>{if(active!==a)return reject(Error('پیش‌نمایش بسته شد.'));const url=URL.createObjectURL(new Blob([workerCode],{type:'text/javascript'}));a.workerUrl=url;const w=new Worker(url);a.worker=w;let finished=false;const finish=(err,value)=>{if(finished)return;finished=true;clearTimeout(timer);a.controller.signal.removeEventListener('abort',abort);w.terminate();URL.revokeObjectURL(url);a.worker=null;a.workerUrl=null;err?reject(err):resolve(value);};const abort=()=>finish(Error('پیش‌نمایش بسته شد.'));const timer=setTimeout(()=>finish(Error('زمان پردازش فایل به پایان رسید.')),25000);a.controller.signal.addEventListener('abort',abort,{once:true});w.onmessage=e=>e.data?.ok?finish(null,e.data):finish(Error('فایل قابل پردازش نیست یا کتابخانه پیش‌نمایش بارگیری نشد.'));w.onerror=()=>finish(Error('کتابخانه پیش‌نمایش بارگیری نشد.'));w.postMessage({kind,bytes},[bytes]);});}
+  function column(n){let s='';for(n++;n;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;}
+  function renderExcel(a,result){const bar=el('div','ht-office-bar'),sel=el('select'),prev=el('button','','قبلی'),next=el('button','','بعدی'),info=el('span'),note=el('p','ht-office-note'),scroll=el('div','ht-office-scroll');sel.setAttribute('aria-label','انتخاب شیت');result.sheets.forEach((s,i)=>{const o=el('option','',s.name);o.value=String(i);sel.append(o);});bar.append(el('span','','شیت:'),sel,prev,next,info);a.body.replaceChildren(bar,note,scroll);let page=0;function draw(){const s=result.sheets[Number(sel.value)||0];if(!s){scroll.textContent='شیتی برای نمایش وجود ندارد.';return;}const step=100,start=page*step,end=Math.min(start+step,s.rows.length);prev.disabled=page===0;next.disabled=end>=s.rows.length;info.textContent=s.rows.length?`${start+1}–${end} از ${s.rows.length} سطر`:'شیت خالی';note.textContent='پیش‌نمایش فقط خواندنی؛ فرمول‌ها محاسبه نمی‌شوند و نمودارها و قالب‌بندی کامل نمایش داده نمی‌شوند.'+(s.truncated||result.limited?' نمایش حداکثر ۵۰۰ سطر، ۸۰ ستون و ۴۰ شیت و محدودیت حجم کلی دارد.':'');const t=el('table','ht-grid'),head=el('thead'),hr=el('tr');hr.append(el('th','','#'));for(let col=0;col<s.cols;col++)hr.append(el('th','',column(col)));head.append(hr);t.append(head);const tb=el('tbody');for(let i=start;i<end;i++){const tr=el('tr');tr.append(el('th','',String(i+1)));for(const v of s.rows[i]){const td=el('td','',v);td.dir='auto';tr.append(td);}tb.append(tr);}t.append(tb);scroll.replaceChildren(t);scroll.scrollTop=0;}sel.onchange=()=>{page=0;draw();};prev.onclick=()=>{if(page>0)page--;draw();};next.onclick=()=>{page++;draw();};draw();}
+  function xmlDoc(xml){const d=new DOMParser().parseFromString(xml,'application/xml');if(d.getElementsByTagName('parsererror').length)throw Error('ساختار فایل نامعتبر است.');return d;}
+  const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main', A='http://schemas.openxmlformats.org/drawingml/2006/main';
+  function wordParagraph(p){const out=el('p');out.dir='auto';let s='';for(const node of p.getElementsByTagNameNS(W,'*')){if(node.localName==='t')s+=node.textContent;else if(node.localName==='tab')s+='\t';else if(node.localName==='br')s+='\n';}out.textContent=s;return out;}
+  function renderWord(a,result){const scroll=el('div','ht-office-scroll'),page=el('article','ht-doc-page');const doc=xmlDoc(result.docs[0]),body=doc.getElementsByTagNameNS(W,'body')[0];if(!body)throw Error('متن سند پیدا نشد.');for(const node of body.children){if(node.localName==='p')page.append(wordParagraph(node));else if(node.localName==='tbl'){const table=el('table');for(const row of Array.from(node.children).filter(n=>n.localName==='tr')){const tr=el('tr');for(const cell of Array.from(row.children).filter(n=>n.localName==='tc')){const td=el('td');for(const p of cell.getElementsByTagNameNS(W,'p'))td.append(wordParagraph(p));tr.append(td);}table.append(tr);}page.append(table);}}scroll.append(page);a.body.replaceChildren(el('p','ht-office-note','پیش‌نمایش متنی Word؛ جدول‌های ساده نمایش داده می‌شوند، اما تصاویر و صفحه‌آرایی کامل فقط در فایل اصلی قابل مشاهده‌اند.'),scroll);}
+  function renderSlides(a,result){const scroll=el('div','ht-office-scroll'),bar=el('div','ht-office-bar'),prev=el('button','','اسلاید قبلی'),next=el('button','','اسلاید بعدی'),info=el('span');let i=0;bar.append(prev,next,info);a.body.replaceChildren(bar,el('p','ht-office-note','پیش‌نمایش متنی PowerPoint؛ ترتیب متن تقریبی است و طراحی، تصاویر و انیمیشن‌ها نمایش داده نمی‌شوند.'),scroll);function draw(){const doc=xmlDoc(result.docs[i]),page=el('article','ht-doc-page ht-slide-page');page.append(el('h3','','اسلاید '+(i+1)));for(const p of doc.getElementsByTagNameNS(A,'p')){const s=Array.from(p.getElementsByTagNameNS(A,'t'),n=>n.textContent).join('');if(s){const n=el('p','',s);n.dir='auto';page.append(n);}}if(page.children.length===1)page.append(el('p','','متن قابل نمایش ندارد. فایل اصلی را دریافت کنید.'));scroll.replaceChildren(page);scroll.scrollTop=0;info.textContent=(i+1)+' / '+result.docs.length;prev.disabled=i===0;next.disabled=i===result.docs.length-1;}prev.onclick=()=>{if(i>0){i--;draw();}};next.onclick=()=>{if(i+1<result.docs.length){i++;draw();}};draw();}
+  async function openMaterialPreview(id,trigger){if(busy)return;busy=true;let a,url;try{const client=window[CLIENT_KEY];if(!client)throw Error('اتصال به پایگاه داده برقرار نیست؛ صفحه را تازه‌سازی کنید.');const {data:m,error}=await client.from('materials').select('id,title,material_type,storage_path,external_url').eq('id',id).single();if(error)throw error;if(!m)throw Error('منبع پیدا نشد یا دسترسی آن آزاد نیست.');if(m.material_type==='link'||m.material_type==='video'){url=safeUrl(m.external_url);a=showPreview(m.title,null,trigger);if(m.material_type==='link'){message(a,'این منبع در یک وب‌سایت دیگر قرار دارد.',url);}else{const f=el('iframe');f.src=url;f.title=m.title;f.allow='autoplay; fullscreen; picture-in-picture';f.allowFullscreen=true;f.referrerPolicy='strict-origin-when-cross-origin';a.body.append(f);}return;}if(m.material_type!=='file'||!m.storage_path)throw Error('این نوع منبع پیش‌نمایش فایل ندارد.');const {data:signed,error:err}=await client.storage.from(BUCKET).createSignedUrl(m.storage_path,1800);if(err)throw err;url=safeUrl(signed.signedUrl);a=showPreview(m.title,url,trigger);const path=m.storage_path.toLowerCase();if(/\.pdf$/.test(path)){const f=el('iframe');f.src=url+'#toolbar=1&navpanes=0';f.title=m.title;a.body.append(f);}else if(/\.(png|jpe?g|webp|gif)$/.test(path)){const n=el('img');n.src=url;n.alt=m.title;a.body.append(n);}else if(/\.mp4$/.test(path)){const n=el('video');n.controls=true;n.playsInline=true;n.preload='metadata';n.src=url;a.body.append(n);}else if(/\.(xlsx|xls|csv|docx|pptx)$/.test(path)){message(a,'در حال آماده‌سازی پیش‌نمایش…');const kind=/\.docx$/.test(path)?'word':/\.pptx$/.test(path)?'slides':'excel';const bytes=await fetchLimited(url,a.controller.signal);const result=await parseOffice(a,kind,bytes);if(active!==a)return;if(kind==='excel')renderExcel(a,result);else if(kind==='word')renderWord(a,result);else renderSlides(a,result);}else message(a,'پیش‌نمایش مستقیم این قالب پشتیبانی نمی‌شود؛ فایل را دریافت کنید.',url);}catch(e){if(a&&active!==a)return;if(!a)a=showPreview('خطا در نمایش منبع',null,trigger);message(a,e.message||'نمایش منبع ناموفق بود.',url);}finally{busy=false;}}
+  function enhanceMaterials(){const root=document.getElementById('app');if(!root)return;root.querySelectorAll('button[data-action="open-material"][data-id]').forEach(b=>{const id=b.dataset.id;if(!id||Array.from(b.parentElement.querySelectorAll('[data-preview-material]')).some(n=>n.dataset.previewMaterial===id))return;const p=el('button','htech-preview-btn','پیش‌نمایش');p.type='button';p.dataset.previewMaterial=id;b.insertAdjacentElement('afterend',p);});const content=root.querySelector('.lms-content');if(content&&!content.querySelector('.htech-material-release-hint')){const n=Array.from(content.querySelectorAll('.lms-empty')).find(x=>x.textContent.includes('هنوز منبعی برای شما آزاد نشده است.'));if(n)n.insertAdjacentElement('afterend',el('div','htech-material-release-hint','اگر انتظار دارید منبعی نمایش داده شود، از استاد بخواهید انتشار منبع را فعال کند و وضعیت جلسه را روی برگزار شده قرار دهد.'));}}
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-preview-material]');if(b){e.preventDefault();openMaterialPreview(b.dataset.previewMaterial,b);}});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active)closePreview();});function start(){addStyles();const root=document.getElementById('app');if(root){new MutationObserver(enhanceMaterials).observe(root,{childList:true,subtree:true});enhanceMaterials();}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
