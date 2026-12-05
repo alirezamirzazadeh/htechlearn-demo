@@ -109,4 +109,36 @@ const context = createContext(sandbox);
 new Script(lms, {filename:'lms.js'}).runInContext(context);
 assert.equal(typeof sandbox.HTechLMS.mount, 'function');
 
+
+assert.match(html, /auth\.js\?v=20261205-signup-email-check/);
+assert.match(auth, /name="email_repeat"/);
+const signupCalls = [];
+const feedback = {};
+const authNodes = { app: {}, 'auth-feedback': feedback, 'auth-submit': {}, 'resend-confirmation': {} };
+const authSandbox = createContext({
+  document: { getElementById: id => authNodes[id], createElement: () => ({}), head: { appendChild() {} } },
+  FormData: class { constructor(values) { this.values = values; } get(k) { return this.values[k]; } },
+  signupSpy: async input => { signupCalls.push(input); return { data: { user: { identities: [{}] } } }; }
+});
+const initLine = '\n  init();\n';
+assert.ok(auth.includes(initLine));
+new Script(auth.replace(initLine, '\n  globalThis.testSignup = submitAuth;\n  mode = "signup";\n  client = { auth: { signUp: signupSpy } };\n'), { filename: 'auth.js' }).runInContext(authSandbox);
+const submitSignup = (email, repeat) => authSandbox.testSignup({
+  preventDefault() {},
+  currentTarget: { email, email_repeat: repeat, full_name: 'دانشجوی آزمایشی',
+    student_code: 'TEST-1', phone: '09123456789', password: 'LocalTest!123', reset() {} }
+});
+for (const typo of ['gmaile.com', 'gmail.con', 'gmial.com']) {
+  await submitSignup('test@' + typo, 'test@' + typo);
+  assert.match(feedback.innerHTML, /gmail\.com/);
+}
+await submitSignup('test@gmail.com', 'different@gmail.com');
+assert.match(feedback.innerHTML, /یکسان نیستند/);
+await submitSignup('test@university', 'test@university');
+assert.match(feedback.innerHTML, /دامنهٔ صحیح/);
+assert.equal(signupCalls.length, 0, 'Invalid signup inputs must never reach Supabase.');
+await submitSignup('test@gmail.com', 'TEST@GMAIL.COM');
+await submitSignup('test@students.example.edu', 'test@students.example.edu');
+assert.deepEqual(signupCalls.map(x => x.email), ['test@gmail.com', 'test@students.example.edu']);
+
 console.log('HTech Learn live LMS checks passed.');

@@ -135,6 +135,32 @@
       </div>`;
   }
 
+  // Match only known typos so legitimate school and custom domains still work.
+  const signupDomainTypos = new Map([
+    ['gmaile.com','gmail.com'], ['gmail.con','gmail.com'], ['gmail.co','gmail.com'],
+    ['gmail.cm','gmail.com'], ['gmail.om','gmail.com'], ['gmailcom','gmail.com'],
+    ['gamil.com','gmail.com'], ['gmial.com','gmail.com'], ['gmal.com','gmail.com'],
+    ['gnail.com','gmail.com'], ['gmai.com','gmail.com'], ['gmaill.com','gmail.com'],
+    ['gmail.cmo','gmail.com'], ['gmail.comm','gmail.com'], ['yahoo.con','yahoo.com'],
+    ['yaho.com','yahoo.com'], ['outlook.con','outlook.com'], ['hotmail.con','hotmail.com']
+  ]);
+
+  function signupEmailError(value, repeated, requireMatch = false) {
+    const email = String(value || '').trim().toLowerCase();
+    const parts = email.split('@');
+    const domain = parts[1] || '';
+    const suggestion = signupDomainTypos.get(domain);
+    if (suggestion) return 'دامنهٔ ایمیل اشتباه است. اگر منظورتان ' + suggestion + ' است، آن را اصلاح کنید.';
+    const domainPattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+    if (parts.length !== 2 || !parts[0] || /\s/.test(email) || !domainPattern.test(domain)) {
+      return 'ایمیل را کامل و با دامنهٔ صحیح وارد کنید.';
+    }
+    if (requireMatch && email !== String(repeated || '').trim().toLowerCase()) {
+      return 'ایمیل و تکرار آن یکسان نیستند. لطفاً هر دو را بررسی کنید.';
+    }
+    return '';
+  }
+
   function authForm() {
     const signup = mode === 'signup';
     frame(`
@@ -154,6 +180,10 @@
             <label for="phone">شماره همراه</label><input id="phone" name="phone" type="tel" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxxx یا +989xxxxxxxxx">
           ` : ''}
           <label for="email">ایمیل</label><input id="email" name="email" type="email" required autocomplete="email" dir="ltr">
+          ${signup ? `
+            <label for="email-repeat">تکرار ایمیل</label><input id="email-repeat" name="email_repeat" type="email" required autocomplete="off" dir="ltr">
+            <p id="signup-email-hint" class="auth-muted" role="status"></p>
+          ` : ''}
           <label for="password">رمز عبور</label><input id="password" name="password" type="password" required ${signup?'minlength="8"':''} autocomplete="${signup?'new-password':'current-password'}" dir="ltr">
           <button class="auth-btn" id="auth-submit" type="submit">${signup?'ثبت‌نام و ارسال ایمیل تأیید':'ورود'}</button>
         </form>
@@ -163,6 +193,21 @@
     document.getElementById('tab-login').onclick = () => { mode='login'; authForm(); };
     document.getElementById('tab-signup').onclick = () => { mode='signup'; authForm(); };
     document.getElementById('auth-form').onsubmit = submitAuth;
+    if (signup) {
+      const primaryEmail = document.getElementById('email');
+      const repeatEmail = document.getElementById('email-repeat');
+      const hint = document.getElementById('signup-email-hint');
+      const updateEmailHint = () => {
+        hint.textContent = primaryEmail.value
+          ? signupEmailError(primaryEmail.value, repeatEmail.value, Boolean(repeatEmail.value))
+          : '';
+      };
+      for (const field of [primaryEmail, repeatEmail]) {
+        field.setAttribute('aria-describedby', 'signup-email-hint');
+        field.addEventListener('blur', updateEmailHint);
+        field.addEventListener('input', () => { hint.textContent = ''; });
+      }
+    }
     const codeInput=document.getElementById('student_code');
     if(codeInput)codeInput.addEventListener('input',()=>{codeInput.value=normalizeDigits(codeInput.value);});
     const phoneInput=document.getElementById('phone');
@@ -222,7 +267,8 @@
         if (fullName.length < 3) throw new Error('نام و نام خانوادگی را کامل وارد کنید.');
         if (!studentCode) throw new Error('کد دانشجویی را وارد کنید.');
         if (!phone) throw new Error('شماره همراه معتبر نیست. شماره را به شکل 09123456789 یا +989123456789 وارد کنید.');
-        if (!email) throw new Error('ایمیل معتبر وارد کنید.');
+        const emailError = signupEmailError(email, form.get('email_repeat'), true);
+        if (emailError) throw new Error(emailError);
         if (password.length < 8) throw new Error('رمز عبور باید حداقل ۸ کاراکتر داشته باشد.');
         const { data, error } = await client.auth.signUp({
           email, password,
