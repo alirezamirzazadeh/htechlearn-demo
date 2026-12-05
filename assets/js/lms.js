@@ -13,6 +13,8 @@
   let selectedStudentId = '';
   let openMaterialPanels = new Set();
   let busy = false;
+  let studentSignupEmails = new Map();
+  let studentSignupEmailError = false;
   let videoData = null, videoError = '', videoRequest = 0, videoBusy = false;
   let data = {
     email: '', classes: [], courses: [], universities: [], terms: [],
@@ -95,6 +97,21 @@
     ['assistant','✦','دستیار یادگیری'],['profile','♙','پروفایل من']
   ];
 
+  async function fetchStudentSignupEmails(db, profiles) {
+    const ids = [...new Set(profiles.filter(p => p.role === 'student' &&
+      ['pending','approved'].includes(p.approval_status)).map(p => p.id))];
+    const emails = new Map();
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const rows = await run(db.rpc('htech_staff_student_signup_emails', {student_ids:ids.slice(offset, offset + 100)}));
+      for (const item of rows) emails.set(item.student_id, item.signup_email);
+    }
+    return emails;
+  }
+  const signupEmailCell = id => {
+    const email = studentSignupEmails.get(id);
+    return email ? '<bdi dir="ltr">' + esc(email) + '</bdi>' : '—';
+  };
+
   async function loadData() {
     const jobs = [
       client.from('classes').select('*').order('created_at',{ascending:false}),
@@ -120,12 +137,19 @@
       data.attempts,data.messages,data.notes,data.bookmarks,data.reminders
     ] = results;
 
+    studentSignupEmails = new Map();
+    studentSignupEmailError = false;
     if (isStaff()) {
       data.profiles = await run(
         client.from('profiles')
           .select('id,full_name,phone,student_code,role,approval_status')
           .eq('role','student').order('full_name')
       );
+      try {
+        studentSignupEmails = await fetchStudentSignupEmails(client, data.profiles);
+      } catch {
+        studentSignupEmailError = true;
+      }
     } else {
       data.profiles = [];
       const enrolledIds = data.enrollments
@@ -276,7 +300,7 @@
     const rows = enrollments.map(e => {
       const p = byId(data.profiles,e.student_id);
       return '<tr><td>' + esc(p ? p.full_name : 'دانشجو') + '</td><td>' +
-        esc(p ? p.student_code : '—') + '</td><td>' + esc(p ? p.phone : '—') +
+        esc(p ? p.student_code : '—') + '</td><td>' + signupEmailCell(e.student_id) + '</td><td>' + esc(p ? p.phone : '—') +
         '</td><td>' + statusTag(e.status,e.status === 'active' ? 'green' : 'amber') +
         '</td><td>' + actionBtn('تعلیق / فعال‌سازی','toggle-enrollment',e.id,'') + '</td></tr>';
     }).join('');
@@ -289,13 +313,14 @@
       }).filter(Boolean);
       const status = {approved:'تأیید شده',pending:'در انتظار تأیید',rejected:'رد شده'}[p.approval_status] || p.approval_status;
       return '<tr data-student-row><td>' + esc(p.full_name) + '</td><td>' + esc(p.student_code || '—') +
-        '</td><td>' + statusTag(status,p.approval_status === 'approved' ? 'green' : 'amber') +
+        '</td><td>' + signupEmailCell(p.id) + '</td><td>' + statusTag(status,p.approval_status === 'approved' ? 'green' : 'amber') +
         '</td><td>' + esc(memberships.join('، ') || 'بدون کلاس') + '</td></tr>';
     }).join('');
     return heading('مدیریت دانشجویان','مشاهده تمام دانشجویان ثبت‌نام‌شده و تخصیص کلاس بدون نیاز به حفظ کد دانشجویی.') +
+      (studentSignupEmailError ? empty('بارگذاری ایمیل‌های ثبت‌نام ناموفق بود. صفحه را دوباره بارگذاری کنید.') : '') +
       card('همه دانشجویان ثبت‌نام‌شده',fa(directory.length) + ' دانشجو · شامل حساب‌های تأیید شده و در انتظار تأیید',
-        '<label>جست‌وجوی نام یا کد دانشجویی<input type="search" data-student-search placeholder="نام یا کد دانشجویی"></label>' +
-        '<div class="lms-table-wrap"><table><thead><tr><th>نام</th><th>کد دانشجویی</th><th>وضعیت حساب</th><th>کلاس‌ها</th></tr></thead><tbody>' +
+        '<label>جست‌وجوی نام، کد دانشجویی یا ایمیل<input type="search" data-student-search placeholder="نام، کد دانشجویی یا ایمیل"></label>' +
+        '<div class="lms-table-wrap"><table><thead><tr><th>نام</th><th>کد دانشجویی</th><th>ایمیل ثبت‌نام</th><th>وضعیت حساب</th><th>کلاس‌ها</th></tr></thead><tbody>' +
         directoryRows + '</tbody></table></div>' + (!directoryRows ? empty('دانشجویی ثبت نشده است.') : '')) +
       (data.classes.length ? select('انتخاب کلاس','class_id',classOptions(),'data-change="class" value="' + esc(classId) + '"') : '') +
       (c ? card('افزودن دانشجو به ' + classTitle(c),'فقط دانشجویان تأیید شده که هنوز عضو این کلاس نیستند.',
@@ -305,7 +330,7 @@
         eligible.map(p => '<option value="' + esc(p.id) + '">' + esc(p.full_name + ' · ' + (p.student_code || '—')) + '</option>').join('') +
         '</select></label>' + formEnd('افزودن به کلاس') : empty('دانشجوی تأییدشده دیگری برای افزودن وجود ندارد.')) : empty('ابتدا یک کلاس ایجاد کنید.')) +
       card('دانشجویان کلاس انتخاب‌شده','مدیریت وضعیت عضویت در کلاس.',
-        '<div class="lms-table-wrap"><table><thead><tr><th>نام</th><th>کد دانشجویی</th><th>تلفن</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>' +
+        '<div class="lms-table-wrap"><table><thead><tr><th>نام</th><th>کد دانشجویی</th><th>ایمیل ثبت‌نام</th><th>تلفن</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>' +
         rows + '</tbody></table></div>' + (!rows ? empty('هنوز دانشجویی به این کلاس اضافه نشده است.') : ''));
   }
 
@@ -1172,5 +1197,5 @@
     }
   }
 
-  window.HTechLMS = { mount:mount };
+  window.HTechLMS = { mount:mount, fetchStudentSignupEmails };
 })();

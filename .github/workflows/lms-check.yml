@@ -53,3 +53,9 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d htechlearn_test -v ON_ERROR_STOP=1 -f tests/registration-integration-check.sql
+      - name: Apply and test staff signup email access
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d htechlearn_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261205_000001_staff_student_signup_email.sql
+          psql -h localhost -U postgres -d htechlearn_test -v ON_ERROR_STOP=1 -f tests/staff-student-email-check.sql

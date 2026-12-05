@@ -522,8 +522,15 @@
       host.innerHTML = message('در حال حاضر درخواست تأییدنشده‌ای وجود ندارد.','auth-success');
       return;
     }
-    host.innerHTML = `<div style="overflow:auto"><table class="auth-table"><thead><tr><th>نام</th><th>کد دانشجویی</th><th>تلفن</th><th>عملیات</th></tr></thead><tbody>${data.map(p=>`
-      <tr><td>${esc(p.full_name || '—')}</td><td>${esc(p.student_code || '—')}</td><td>${esc(p.phone || '—')}</td><td><div class="auth-actions"><button class="auth-approve" data-approve="${esc(p.id)}">تأیید</button><button class="auth-reject" data-reject="${esc(p.id)}">رد درخواست</button></div></td></tr>`).join('')}</tbody></table></div>`;
+    let emails = new Map();
+    let emailWarning = '';
+    try {
+      emails = await window.HTechLMS.fetchStudentSignupEmails(client, data);
+    } catch {
+      emailWarning = message('بارگذاری ایمیل‌های ثبت‌نام ناموفق بود. صفحه را دوباره بارگذاری کنید.','auth-error');
+    }
+    host.innerHTML = emailWarning + `<div style="overflow:auto"><table class="auth-table"><thead><tr><th>نام</th><th>کد دانشجویی</th><th>ایمیل ثبت‌نام</th><th>تلفن</th><th>عملیات</th></tr></thead><tbody>${data.map(p=>`
+      <tr><td>${esc(p.full_name || '—')}</td><td>${esc(p.student_code || '—')}</td><td>${emails.has(p.id) ? `<bdi dir="ltr">${esc(emails.get(p.id))}</bdi>` : '—'}</td><td>${esc(p.phone || '—')}</td><td><div class="auth-actions"><button class="auth-approve" data-approve="${esc(p.id)}">تأیید</button><button class="auth-reject" data-reject="${esc(p.id)}">رد درخواست</button></div></td></tr>`).join('')}</tbody></table></div>`;
     host.querySelectorAll('[data-approve]').forEach(button => button.onclick = () => reviewProfile(button.dataset.approve,'approved'));
     host.querySelectorAll('[data-reject]').forEach(button => button.onclick = () => reviewProfile(button.dataset.reject,'rejected'));
   }

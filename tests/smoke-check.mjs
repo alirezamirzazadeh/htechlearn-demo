@@ -110,7 +110,7 @@ new Script(lms, {filename:'lms.js'}).runInContext(context);
 assert.equal(typeof sandbox.HTechLMS.mount, 'function');
 
 
-assert.match(html, /auth\.js\?v=20261205-signup-email-check/);
+assert.match(html, /auth\.js\?v=20261205-staff-signup-emails/);
 assert.match(auth, /name="email_repeat"/);
 const signupCalls = [];
 const feedback = {};
@@ -140,5 +140,54 @@ assert.equal(signupCalls.length, 0, 'Invalid signup inputs must never reach Supa
 await submitSignup('test@gmail.com', 'TEST@GMAIL.COM');
 await submitSignup('test@students.example.edu', 'test@students.example.edu');
 assert.deepEqual(signupCalls.map(x => x.email), ['test@gmail.com', 'test@students.example.edu']);
+
+const signupEmails = [
+  {student_id:'pending-id',signup_email:'pending@example.test'},
+  {student_id:'approved-id',signup_email:'approved<safe>@example.test'}
+];
+const roster = [
+  {id:'pending-id',full_name:'Pending Student',role:'student',approval_status:'pending'},
+  {id:'approved-id',full_name:'Approved Student',role:'student',approval_status:'approved'},
+  {id:'unrelated-id',full_name:'Unrelated Student',role:'student',approval_status:'approved'},
+  {id:'rejected-id',full_name:'Rejected Student',role:'student',approval_status:'rejected'},
+  {id:'teacher-id',role:'teacher',approval_status:'approved'}
+];
+const dbSpy = {rpc:async (name, args) => {
+  assert.equal(name,'htech_staff_student_signup_emails');
+  assert.equal(JSON.stringify(args.student_ids),JSON.stringify(['pending-id','approved-id','unrelated-id']));
+  return {data:signupEmails};
+}};
+const emailMap = await sandbox.HTechLMS.fetchStudentSignupEmails(dbSpy,roster);
+assert.equal(emailMap.get('pending-id'),'pending@example.test');
+assert.equal(emailMap.has('unrelated-id'),false);
+const rosterSandbox = createContext({
+  window:{}, document:{getElementById:()=>({})}, roster, emailMap
+});
+new Script(lms.replace(
+  '  window.HTechLMS = { mount:mount, fetchStudentSignupEmails };',
+  `  data.profiles = roster; studentSignupEmails = emailMap;
+  data.classes = [{id:'class1'}]; data.enrollments = [{class_id:'class1',student_id:'approved-id',status:'active'}];
+  globalThis.testStudentPage = studentsPage;`
+), {filename:'lms.js'}).runInContext(rosterSandbox);
+const rosterMarkup = rosterSandbox.testStudentPage();
+assert.match(rosterMarkup,/Pending Student[^\n]*<bdi dir="ltr">pending@example.test<\/bdi>/);
+assert.match(rosterMarkup,/Approved Student[^\n]*<bdi dir="ltr">approved&lt;safe&gt;@example.test<\/bdi>/);
+assert.equal(rosterMarkup.match(/approved&lt;safe&gt;@example.test/g).length,2);
+assert.doesNotMatch(rosterMarkup,/approved<safe>/);
+assert.match(rosterMarkup,/Unrelated Student<\/td><td>—<\/td><td>—/);
+
+const pendingHost = {querySelectorAll:()=>[]};
+const approvalContext = createContext({
+  document:{getElementById:id=>id === 'pending-list' ? pendingHost : {},createElement:()=>({}),head:{appendChild() {}}},
+  window:{HTechLMS:sandbox.HTechLMS},
+  approvalDb:{from:()=>({select:()=>({eq:()=>({order:async()=>({data:[roster[0]]})})})}),
+    rpc:async (_,args)=>({data:signupEmails.filter(row => args.student_ids.includes(row.student_id))})}
+});
+new Script(auth.replace(initLine,'\n  client = approvalDb; globalThis.testRefreshPending = refreshPending;\n'),
+  {filename:'auth.js'}).runInContext(approvalContext);
+await approvalContext.testRefreshPending();
+assert.match(pendingHost.innerHTML,/ایمیل ثبت‌نام/);
+assert.match(pendingHost.innerHTML,/pending@example.test/);
+assert.match(pendingHost.innerHTML,/data-approve="pending-id"/);
 
 console.log('HTech Learn live LMS checks passed.');
