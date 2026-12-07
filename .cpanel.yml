@@ -1,0 +1,4 @@
+---
+deployment:
+  tasks:
+    - '/bin/cp -R "$HOME/repositories/hlearn/assets" "$HOME/learn.alirezamirzazadeh.ir/public/" && /bin/cp "$HOME/repositories/hlearn/404.html" "$HOME/repositories/hlearn/index.html" "$HOME/learn.alirezamirzazadeh.ir/public/"'
