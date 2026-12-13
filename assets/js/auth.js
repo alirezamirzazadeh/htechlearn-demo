@@ -70,6 +70,7 @@
   let currentProfile = null;
   let mode = 'login';
   let passwordSetup = false;
+  const phoneLinkSkipped = new Set();
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   }[c]));
@@ -108,7 +109,7 @@
       return 'ایمیل حساب هنوز تأیید نشده است. لینک ارسال‌شده به ایمیل را باز کنید یا درخواست ارسال مجدد بدهید.';
     }
     if (lower.includes('invalid login credentials')) {
-      return 'ایمیل یا رمز عبور صحیح نیست. اطلاعات را بررسی کنید یا رمز عبور را بازیابی کنید.';
+      return 'ایمیل، شماره همراه یا رمز عبور صحیح نیست. اطلاعات را بررسی کنید یا رمز عبور را بازیابی کنید.';
     }
     if (lower.includes('email rate limit exceeded') || lower.includes('rate limit')) {
       return 'تعداد درخواست‌های ارسال ایمیل از حد مجاز بیشتر شده است. کمی بعد دوباره تلاش کنید.';
@@ -167,7 +168,7 @@
       <section class="auth-card">
         <span class="auth-eyebrow">سامانه آموزشی دکتر علیرضا میرزازاده</span>
         <h2>${signup ? 'ایجاد حساب دانشجویی' : 'ورود به حساب کاربری'}</h2>
-        <p class="auth-muted">${signup ? 'اطلاعات خود را وارد کنید. پس از تأیید ایمیل و تأیید عضویت توسط مدیر سامانه، امکان ورود خواهید داشت.' : 'ایمیل و رمز عبور حساب خود را وارد کنید.'}</p>
+        <p class="auth-muted">${signup ? 'اطلاعات خود را وارد کنید. پس از تأیید ایمیل و تأیید عضویت توسط مدیر سامانه، امکان ورود خواهید داشت.' : 'با ایمیل، شماره همراه تأییدشده یا رمز یکبار مصرف وارد شوید.'}</p>
         <div class="auth-tabs">
           <button type="button" class="${!signup?'active':''}" id="tab-login">ورود</button>
           <button type="button" class="${signup?'active':''}" id="tab-signup">ثبت‌نام دانشجو</button>
@@ -179,7 +180,7 @@
             <label for="student_code">کد دانشجویی</label><input id="student_code" name="student_code" required maxlength="40" autocomplete="off">
             <label for="phone">شماره همراه</label><input id="phone" name="phone" type="tel" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxxx یا +989xxxxxxxxx">
           ` : ''}
-          <label for="email">ایمیل</label><input id="email" name="email" type="email" required autocomplete="email" dir="ltr">
+          <label for="email">${signup ? 'ایمیل' : 'ایمیل یا شماره همراه تأییدشده'}</label><input id="email" name="email" type="${signup ? 'email' : 'text'}" required autocomplete="${signup ? 'email' : 'username'}" dir="ltr">
           ${signup ? `
             <label for="email-repeat">تکرار ایمیل</label><input id="email-repeat" name="email_repeat" type="email" required autocomplete="off" dir="ltr">
             <p id="signup-email-hint" class="auth-muted" role="status"></p>
@@ -187,7 +188,7 @@
           <label for="password">رمز عبور</label><input id="password" name="password" type="password" required ${signup?'minlength="8"':''} autocomplete="${signup?'new-password':'current-password'}" dir="ltr">
           <button class="auth-btn" id="auth-submit" type="submit">${signup?'ثبت‌نام و ارسال ایمیل تأیید':'ورود'}</button>
         </form>
-        ${!signup ? '<button type="button" id="forgot-password" class="register-link">فراموشی یا تعیین رمز عبور</button>' : ''}
+        ${!signup ? '<button type="button" id="sms-login" class="register-link">ورود با شماره همراه و رمز یکبار مصرف</button><button type="button" id="forgot-password" class="register-link">فراموشی یا تعیین رمز عبور</button>' : ''}
         <p class="auth-note">اطلاعات حساب در سرویس احراز هویت Supabase نگهداری می‌شود. رمز عبور هرگز در کد سایت ذخیره نمی‌شود.</p>
       </section>`);
     document.getElementById('tab-login').onclick = () => { mode='login'; authForm(); };
@@ -215,8 +216,10 @@
       phoneInput.addEventListener('input',()=>{phoneInput.value=normalizeDigits(phoneInput.value).replace(/[^0-9+]/g,'');});
       phoneInput.addEventListener('blur',()=>{const normalized=normalizeIranPhone(phoneInput.value);if(normalized)phoneInput.value=normalized;});
     }
+    const smsLogin=document.getElementById('sms-login');
+    if(smsLogin)smsLogin.onclick=()=>smsLoginForm();
     const forgot=document.getElementById('forgot-password');
-    if(forgot)forgot.onclick=()=>recoveryRequest(document.getElementById('email')?.value||'');
+    if(forgot)forgot.onclick=()=>{const value=document.getElementById('email')?.value||'';recoveryRequest(value.includes('@')?value:'');};
   }
 
   async function resendSignupConfirmation(email) {
@@ -291,7 +294,9 @@
           formElement.reset();
         }
       } else {
-        const { data, error } = await client.auth.signInWithPassword({ email, password });
+        const localPhone = email.includes('@') ? '' : normalizeIranPhone(email);
+        if (!localPhone && !email.includes('@')) throw new Error('ایمیل یا شماره همراه معتبر وارد کنید.');
+        const { data, error } = await client.auth.signInWithPassword(localPhone ? {phone:'+98'+localPhone.slice(1),password} : {email,password});
         if (error) throw error;
         await loadProfile(data.user);
       }
@@ -306,6 +311,95 @@
     }
   }
 
+
+
+  function smsLoginForm() {
+    frame('<section class="auth-card"><span class="auth-eyebrow">ورود امن به سامانه</span><h2>ورود با رمز یکبار مصرف</h2><p class="auth-muted">شماره همراه تأییدشده حساب خود را وارد کنید. اگر هنوز شماره را تأیید نکرده‌اید، ابتدا با ایمیل و رمز عبور وارد شوید.</p><div id="sms-feedback" role="status" aria-live="polite"></div><form id="sms-form" class="auth-form"><label for="sms-phone">شماره همراه</label><input id="sms-phone" type="tel" dir="ltr" autocomplete="tel" inputmode="tel" maxlength="20" required placeholder="09xxxxxxxxx"><button class="auth-btn" type="submit">ارسال رمز یکبار مصرف</button></form><button type="button" id="sms-back" class="register-link">بازگشت به ورود با رمز عبور</button></section>');
+    const back = document.getElementById('sms-back');
+    back.onclick = () => { mode='login'; authForm(); };
+    const form = document.getElementById('sms-form');
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const button = form.querySelector('button');
+      const feedback = document.getElementById('sms-feedback');
+      const local = normalizeIranPhone(document.getElementById('sms-phone').value);
+      if (!local) { feedback.innerHTML=message('شماره همراه معتبر وارد کنید.','auth-error'); return; }
+      const phone = '+98'+local.slice(1);
+      button.disabled = true; back.disabled = true;
+      try {
+        const {error} = await client.auth.signInWithOtp({phone,options:{shouldCreateUser:false}});
+        if (error) throw error;
+        otpCodeForm(phone,'sms');
+      } catch {
+        feedback.innerHTML=message('ارسال رمز انجام نشد. شماره را بررسی کنید، کمی بعد دوباره تلاش کنید یا با ایمیل وارد شوید.','auth-error');
+      } finally { button.disabled=false; back.disabled=false; }
+    };
+  }
+
+  function otpCodeForm(phone, type, originalUser, profile) {
+    const linking = type === 'phone_change';
+    frame('<section class="auth-card"><span class="auth-eyebrow">تأیید شماره همراه</span><h2>رمز یکبار مصرف</h2><p class="auth-muted">رمز شش‌رقمی ارسال‌شده به شماره <bdi dir="ltr">'+esc(phone)+'</bdi> را وارد کنید. اعتبار رمز ۱۲۰ ثانیه است.</p><div id="otp-feedback" role="status" aria-live="polite"></div><form id="otp-form" class="auth-form"><label for="otp-code">رمز پیامکی</label><input id="otp-code" required type="text" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><button class="auth-btn" type="submit">تأیید رمز</button></form><button id="otp-back" type="button" class="register-link">بازگشت و درخواست مجدد</button>'+(linking?'<button id="otp-skip" type="button" class="register-link">بعداً تأیید می‌کنم؛ ورود به پنل</button>':'')+'</section>');
+    const back=document.getElementById('otp-back');
+    const skip=document.getElementById('otp-skip');
+    back.onclick=()=>linking?phoneLinkForm(originalUser,profile):smsLoginForm();
+    if(skip)skip.onclick=()=>{phoneLinkSkipped.add(originalUser.id);enterApproved(profile);};
+    const form=document.getElementById('otp-form');
+    const input=document.getElementById('otp-code');
+    input.oninput=()=>{input.value=normalizeDigits(input.value).replace(/\D/g,'').slice(0,6);};
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      const feedback=document.getElementById('otp-feedback');
+      const token=normalizeDigits(input.value).trim();
+      if(!/^\d{6}$/.test(token)){feedback.innerHTML=message('رمز باید شش رقم باشد.','auth-error');return;}
+      const button=form.querySelector('button');
+      button.disabled=true;back.disabled=true;if(skip)skip.disabled=true;
+      try{
+        const {data,error}=await client.auth.verifyOtp({phone,token,type});
+        if(error)throw error;
+        if(!data.user?.id || !data.session || (linking && data.user.id!==originalUser.id)) throw new Error('Verification failed');
+        if(linking){
+          const {data:checked,error:checkError}=await client.auth.getUser();
+          if(checkError||checked.user?.id!==originalUser.id||!checked.user.phone_confirmed_at||normalizeIranPhone(checked.user.phone)!==normalizeIranPhone(phone))throw new Error('Phone verification failed');
+          phoneLinkSkipped.add(originalUser.id);
+          await loadProfile(checked.user);
+        }else{
+          await loadProfile(data.user);
+        }
+      }catch{
+        feedback.innerHTML=message('تأیید رمز انجام نشد. رمز صحیح و معتبر را وارد کنید یا دوباره درخواست دهید.','auth-error');
+      }finally{button.disabled=false;back.disabled=false;if(skip)skip.disabled=false;}
+    };
+    input.focus();
+  }
+
+  function phoneLinkForm(user,profile){
+    const local=normalizeIranPhone(profile.phone);
+    if(!local||!user.email_confirmed_at||profile.approval_status!=='approved'||user.id!==profile.id){enterApproved(profile);return;}
+    const phone='+98'+local.slice(1);
+    frame('<section class="auth-card"><span class="auth-eyebrow">افزایش امنیت حساب</span><h2>تأیید شماره همراه</h2><p class="auth-muted">برای ورودهای بعدی با پیامک، شماره ثبت‌شده خود را تأیید کنید. حساب، کلاس‌ها و اطلاعات آموزشی شما حفظ می‌شوند.</p><p class="auth-msg"><bdi dir="ltr">'+esc(phone)+'</bdi></p><p class="auth-muted">فقط اگر این شماره متعلق به شماست رمز درخواست کنید. اگر شماره اشتباه است با مدیر سامانه تماس بگیرید.</p><div id="link-feedback" role="status" aria-live="polite"></div><button id="link-send" class="auth-btn" type="button">این شماره متعلق به من است؛ ارسال رمز</button><button id="link-skip" class="register-link" type="button">فعلاً ادامه به پنل</button></section>');
+    const button=document.getElementById('link-send');
+    const skip=document.getElementById('link-skip');
+    const feedback=document.getElementById('link-feedback');
+    skip.onclick=()=>{phoneLinkSkipped.add(user.id);enterApproved(profile);};
+    button.onclick=async()=>{
+      button.disabled=true;skip.disabled=true;
+      try{
+        const {data:checked,error:checkError}=await client.auth.getUser();
+        if(checkError||checked.user?.id!==user.id||!checked.user.email_confirmed_at)throw new Error('Account unavailable');
+        if(checked.user.phone_confirmed_at){phoneLinkSkipped.add(user.id);await loadProfile(checked.user);return;}
+        const {error}=await client.auth.updateUser({phone});
+        if(error)throw error;
+        otpCodeForm(phone,'phone_change',user,profile);
+      }catch{
+        feedback.innerHTML=message('ارسال رمز امکان‌پذیر نبود. کمی بعد دوباره تلاش کنید یا بدون تأیید شماره وارد پنل شوید.','auth-error');
+      }finally{button.disabled=false;skip.disabled=false;}
+    };
+  }
+
+  function enterApproved(profile){
+    if(profile.role==='admin')return adminPanel();
+    return launchApp(profile);
+  }
 
   function recoveryRequest(email = '') {
     frame('<section class="auth-card"><h2>تعیین یا بازیابی رمز عبور</h2><p class="auth-muted">ایمیل حساب خود را وارد کنید تا لینک امن تعیین رمز ارسال شود.</p><div id="recovery-feedback" role="status"></div><form id="recovery-form" class="auth-form"><label for="recovery-email">ایمیل</label><input id="recovery-email" type="email" required autocomplete="email"><button class="auth-btn" type="submit">ارسال لینک تعیین رمز عبور</button></form><button type="button" id="recovery-back" class="register-link">بازگشت به ورود</button></section>');
@@ -396,8 +490,8 @@
         document.getElementById('role-signout').onclick = signOut;
         return;
       }
-      if (profile.role === 'admin') return adminPanel();
-      launchApp(profile);
+      if (!user.phone_confirmed_at && user.email_confirmed_at && normalizeIranPhone(profile.phone) && !phoneLinkSkipped.has(user.id)) return phoneLinkForm(user,profile);
+      enterApproved(profile);
     } catch (error) {
       window.clearTimeout(timeoutId);
       const timedOut = controller.signal.aborted || error?.name === 'AbortError';
