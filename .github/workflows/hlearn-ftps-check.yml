@@ -2,6 +2,10 @@ name: HLearn FTPS connection test
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/hlearn-ftps-check.yml'
 
 permissions: {}
 
@@ -35,6 +39,21 @@ jobs:
                   if not {"index.html", "assets", "home.html"}.issubset(entries):
                       raise SystemExit("Connected, but expected HLearn document root files were not all found. Verify the FTP directory.")
                   print("Verified TLS, authenticated, and found expected HLearn files. No files were written or deleted.")
+          except ssl.SSLCertVerificationError as exc:
+              print(f"Certificate verification code: {exc.verify_code}; reason: {exc.verify_message}")
+              raise SystemExit("FTPS certificate verification failed before credentials were sent.") from None
           except (OSError, ftplib.Error) as exc:
               raise SystemExit(f"FTPS check failed at {stage}: {type(exc).__name__}.") from None
           PY
+      - name: Diagnose public FTP certificates (no credentials)
+        if: failure()
+        shell: bash
+        run: |
+          for host in ftp.alirezamirzazadeh.ir 2193182036.cloudylink.com; do
+            echo "Checking public TLS certificate for $host"
+            file=$(mktemp)
+            timeout 15 openssl s_client -starttls ftp -connect "$host:21" -servername "$host" -verify_hostname "$host" -showcerts </dev/null >"$file" 2>&1 || true
+            grep -E 'Verify return code:|Verification error:|verify error:|Connection refused|Name or service not known' "$file" || true
+            openssl x509 -in "$file" -noout -subject -issuer -dates -ext subjectAltName 2>/dev/null || echo "Certificate not available"
+            rm -f "$file"
+          done
