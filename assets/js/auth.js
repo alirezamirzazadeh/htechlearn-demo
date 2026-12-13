@@ -294,7 +294,7 @@
           formElement.reset();
         }
       } else {
-        const localPhone = normalizeIranPhone(email);
+        const localPhone = email.includes('@') ? '' : normalizeIranPhone(email);
         if (!localPhone && !email.includes('@')) throw new Error('ایمیل یا شماره همراه معتبر وارد کنید.');
         const { data, error } = await client.auth.signInWithPassword(localPhone ? {phone:'+98'+localPhone.slice(1),password} : {email,password});
         if (error) throw error;
