@@ -167,7 +167,7 @@
       <section class="auth-card">
         <span class="auth-eyebrow">سامانه آموزشی دکتر علیرضا میرزازاده</span>
         <h2>${signup ? 'ایجاد حساب دانشجویی' : 'ورود به حساب کاربری'}</h2>
-        <p class="auth-muted">${signup ? 'اطلاعات خود را وارد کنید. پس از تأیید ایمیل و تأیید عضویت توسط مدیر سامانه، امکان ورود خواهید داشت.' : 'ایمیل و رمز عبور حساب خود را وارد کنید.'}</p>
+        <p class="auth-muted">${signup ? 'اطلاعات خود را وارد کنید. پس از ثبت‌نام، درخواست عضویت شما برای بررسی مدیر سامانه ارسال می‌شود.' : 'ایمیل و رمز عبور حساب خود را وارد کنید.'}</p>
         <div class="auth-tabs">
           <button type="button" class="${!signup?'active':''}" id="tab-login">ورود</button>
           <button type="button" class="${signup?'active':''}" id="tab-signup">ثبت‌نام دانشجو</button>
@@ -185,7 +185,7 @@
             <p id="signup-email-hint" class="auth-muted" role="status"></p>
           ` : ''}
           <label for="password">رمز عبور</label><input id="password" name="password" type="password" required ${signup?'minlength="8"':''} autocomplete="${signup?'new-password':'current-password'}" dir="ltr">
-          <button class="auth-btn" id="auth-submit" type="submit">${signup?'ثبت‌نام و ارسال ایمیل تأیید':'ورود'}</button>
+          <button class="auth-btn" id="auth-submit" type="submit">${signup?'ثبت‌نام':'ورود'}</button>
         </form>
         ${!signup ? '<button type="button" id="forgot-password" class="register-link">فراموشی یا تعیین رمز عبور</button>' : ''}
         <p class="auth-note">اطلاعات حساب در سرویس احراز هویت Supabase نگهداری می‌شود. رمز عبور هرگز در کد سایت ذخیره نمی‌شود.</p>
@@ -301,7 +301,7 @@
       const currentButton = document.getElementById('auth-submit');
       if (currentButton) {
         currentButton.disabled = false;
-        currentButton.textContent = mode === 'signup' ? 'ثبت‌نام و ارسال ایمیل تأیید' : 'ورود';
+        currentButton.textContent = mode === 'signup' ? 'ثبت‌نام' : 'ورود';
       }
     }
   }
@@ -384,7 +384,7 @@
       currentProfile = profile;
       if (profile.approval_status !== 'approved') {
         frame('<section class="auth-card"><h2>درخواست شما ثبت شده است</h2>' +
-          message(profile.approval_status === 'rejected' ? 'درخواست عضویت شما تأیید نشده است. برای پیگیری با استاد تماس بگیرید.' : 'درخواست عضویت شما ثبت شده و در انتظار بررسی مدیر سامانه است. اگر هنوز ایمیل را تأیید نکرده‌اید، ابتدا لینک ارسال‌شده را باز کنید.','auth-success') +
+          message(profile.approval_status === 'rejected' ? 'درخواست عضویت شما تأیید نشده است. برای پیگیری با استاد تماس بگیرید.' : 'درخواست عضویت شما ثبت شده و در انتظار بررسی مدیر سامانه است. پس از تأیید، به کلاس‌های اختصاص‌یافته دسترسی خواهید داشت.','auth-success') +
           '<p class="auth-muted">نام: ' + esc(profile.full_name || user.email) + '<br>وضعیت: ' + esc(profile.approval_status || 'pending') + '</p><button class="auth-btn" id="signout-pending">خروج</button></section>');
         document.getElementById('signout-pending').onclick = signOut;
         return;
@@ -442,7 +442,7 @@
     frame(`
       <section class="auth-card auth-admin">
         <span class="auth-eyebrow">مدیریت عضویت‌ها</span><h2>درخواست‌های ثبت‌نام دانشجویان</h2>
-        <p class="auth-muted">درخواست‌های جدید پس از ثبت‌نام در این فهرست قرار می‌گیرند. دانشجو باید ابتدا لینک ایمیل را تأیید کند؛ سپس مدیر عضویت او را تأیید می‌کند. تأیید عضویت به‌تنهایی جایگزین تأیید ایمیل نیست.</p>
+        <p class="auth-muted">درخواست‌های جدید پس از ثبت‌نام در این فهرست قرار می‌گیرند. برای ثبت‌نام جدید تأیید ایمیل لازم نیست؛ پیش از تأیید عضویت، هویت و اطلاعات دانشجو را بررسی کنید.</p>
         <div id="pending-list">${message('در حال دریافت درخواست‌ها…')}</div>
         <div class="auth-actions" style="margin-top:20px">
           <button class="auth-btn" style="width:auto;background:#216b67" id="run-system-check">بررسی آمادگی سامانه</button>
@@ -493,7 +493,7 @@
         '</ul>' +
         (data.missing_lms_tables?.length ? '<p>جداول موجود نیست: ' + esc(data.missing_lms_tables.join('، ')) + '</p>' : '') +
         (data.missing_lms_rls?.length ? '<p>RLS فعال نیست: ' + esc(data.missing_lms_rls.join('، ')) + '</p>' : '') +
-        '<p class="auth-muted">این آزمون ساختار پایگاه داده را بررسی می‌کند؛ دریافت واقعی ایمیل تأیید باید جداگانه با یک ایمیل آزمایشی تست شود.</p>';
+        '<p class="auth-muted">این آزمون ساختار پایگاه داده را بررسی می‌کند؛ فرایند کامل ثبت‌نام و بازیابی رمز باید جداگانه با یک حساب آزمایشی بررسی شود.</p>';
     } catch (error) {
       host.innerHTML = message(
         'آزمون آمادگی اجرا نشد. migration سوم باید در Supabase اجرا شده باشد. جزئیات: ' + friendlyAuthError(error),
