@@ -53,7 +53,11 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d htechlearn_test -v ON_ERROR_STOP=1 -f tests/registration-integration-check.sql
-      - name: Apply and test staff signup email access
+
+      - name: Apply material management migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d htechlearn_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261224_000001_material_management.sql      - name: Apply and test staff signup email access
         env:
           PGPASSWORD: postgres
         run: |
