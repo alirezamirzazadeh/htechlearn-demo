@@ -12,6 +12,7 @@
   let selectedClassId = '';
   let selectedStudentId = '';
   let openMaterialPanels = new Set();
+  let editingMaterialId = '';
   let busy = false;
   let studentSignupEmails = new Map();
   let studentSignupEmailError = false;
@@ -361,17 +362,44 @@
         '</tbody></table></div>');
   }
 
+  function materialEditForm(item) {
+    if (!item) {
+      editingMaterialId = '';
+      return '';
+    }
+    const sessionOpts = [{value:'',label:'بدون اتصال به جلسه'}].concat(sessionOptions(item.class_id));
+    return card('ویرایش منبع آموزشی','عنوان، توضیحات یا فایل را اصلاح کنید.',
+      formStart('update-material','lms-grid two') +
+      '<input type="hidden" name="material_id" value="' + esc(item.id) + '">' +
+      field('عنوان منبع','title','text','required value="' + esc(item.title) + '"') +
+      select('جلسه مرتبط','session_id',sessionOpts,'value="' + esc(item.session_id || '') + '"') +
+      field('توضیحات','description','text','value="' + esc(item.description || '') + '"') +
+      select('نوع منبع','material_type',[
+        {value:'text',label:'متن آموزشی'},
+        {value:'file',label:'فایل PDF / Word / Excel'},
+        {value:'link',label:'لینک خارجی'},
+        {value:'video',label:'ویدئوی آموزشی / SpotPlayer'}
+      ],'value="' + esc(item.material_type) + '"') +
+      '<label>متن آموزشی<textarea name="content">' + esc(item.content || '') + '</textarea></label>' +
+      field('آدرس لینک یا SpotPlayer','external_url','url','placeholder="https://" value="' + esc(item.external_url || '') + '"') +
+      '<label>جایگزینی فایل (اختیاری، حداکثر ۵۰ مگابایت)<input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.txt,.mp4"></label>' +
+      '<label class="lms-check"><input type="checkbox" name="is_published"' + (item.is_published ? ' checked' : '') + '> انتشار برای دانشجو</label>' +
+      '<div class="lms-form-actions">' + formEnd('ذخیره تغییرات') +
+      actionBtn('انصراف','cancel-edit-material','','') + '</div></form>');
+  }
+
   function materialsPage() {
     if (isStaff()) {
       const options = classOptions();
       const sessionOpts = [{value:'',label:'بدون اتصال به جلسه'}].concat(sessionOptions());
       const list = data.materials;
-      return heading('بانک منابع آموزشی','متن، فایل، لینک یا ویدئوی هر جلسه را ثبت و زمان انتشار آن را کنترل کنید.') +
+      const addForm = editingMaterialId ? materialEditForm(byId(data.materials,editingMaterialId)) :
         card('افزودن منبع آموزشی','برای فایل‌های بارگذاری‌شده، دسترسی خصوصی و امضای موقت لینک استفاده می‌شود.',
           formStart('create-material','lms-grid two') +
           select('کلاس','class_id',options,'required data-material-class') +
           select('جلسه مرتبط','session_id',sessionOpts,'') +
           field('عنوان منبع','title','text','required') +
+          field('توضیحات','description','text','') +
           select('نوع منبع','material_type',[
             {value:'text',label:'متن آموزشی'},
             {value:'file',label:'فایل PDF / Word / Excel'},
@@ -382,8 +410,9 @@
           field('آدرس لینک یا SpotPlayer','external_url','url','placeholder="https://"') +
           '<label>انتخاب فایل (حداکثر ۵۰ مگابایت)<input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.txt,.mp4"></label>' +
           '<label class="lms-check"><input type="checkbox" name="is_published" checked> انتشار برای دانشجو (در صورت اتصال به جلسه، پس از ثبت برگزاری آزاد می‌شود)</label>' +
-          '<div class="lms-form-actions">' + formEnd('ذخیره منبع') + '</div></form>') +
-        materialsCards(list,true);
+          '<div class="lms-form-actions">' + formEnd('ذخیره منبع') + '</div></form>');
+      return heading('بانک منابع آموزشی','متن، فایل، لینک یا ویدئوی هر جلسه را ثبت و زمان انتشار آن را کنترل کنید.') +
+        addForm + materialsCards(list,true);
     }
     return studentMaterialsPage();
   }
@@ -429,7 +458,9 @@
         (m.material_type === 'text' ? '' : actionBtn(m.material_type === 'file' ? 'دریافت فایل' : 'باز کردن منبع','open-material',m.id,'primary')) +
         (teacher ?
           statusTag(m.is_published ? 'منتشر شده' : 'پیش‌نویس',m.is_published ? 'green' : 'amber') +
-          actionBtn(m.is_published ? 'لغو انتشار' : 'انتشار','toggle-material',m.id,'primary') :
+          actionBtn(m.is_published ? 'لغو انتشار' : 'انتشار','toggle-material',m.id,'primary') +
+          actionBtn('ویرایش','edit-material',m.id,'') +
+          actionBtn('حذف','delete-material',m.id,'danger') :
           actionBtn(data.bookmarks.some(b => b.material_id === m.id) ? 'حذف نشان' : 'نشان‌کردن','bookmark',m.id,'')) +
         '</div>');
     }).join('') + '</div>';
@@ -959,6 +990,41 @@
           toast('جلسه ثبت شد.');
           break;
         }
+        case 'update-material': {
+          if (!isStaff()) throw new Error('دسترسی غیرمجاز.');
+          const item = byId(data.materials,v('material_id'));
+          if (!item) throw new Error('منبع پیدا نشد.');
+          const type = v('material_type');
+          if (type === 'text' && !v('content')) throw new Error('متن آموزشی را وارد کنید.');
+          if ((type === 'link' || type === 'video') && !v('external_url')) throw new Error('آدرس منبع را وارد کنید.');
+          const file = form.elements.file && form.elements.file.files[0];
+          if (type === 'file' && !file && !item.storage_path) throw new Error('برای منبع از نوع فایل، یک فایل انتخاب کنید.');
+          let path = type === 'file' ? item.storage_path : null;
+          if (file) {
+            if (file.size > 50 * 1024 * 1024) throw new Error('حجم فایل نباید بیشتر از ۵۰ مگابایت باشد.');
+            const safeName = String(file.name || 'file').normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^\.+/,'').slice(-100) || 'file';
+            path = item.class_id + '/materials/' + crypto.randomUUID() + '-' + safeName;
+            const uploaded = await client.storage.from(BUCKET).upload(path,file,{upsert:false});
+            if (uploaded.error) throw uploaded.error;
+          }
+          const update = await client.from('materials').update({
+            session_id:v('session_id') || null,title:v('title'),description:v('description') || null,
+            material_type:type,content:type === 'text' ? v('content') : null,
+            external_url:(type === 'link' || type === 'video') ? v('external_url') : null,
+            storage_path:path,is_published:f.get('is_published') === 'on'
+          }).eq('id',item.id);
+          if (update.error) {
+            if (file && path) await client.storage.from(BUCKET).remove([path]);
+            throw update.error;
+          }
+          if (item.storage_path && item.storage_path !== path) {
+            const removed = await client.storage.from(BUCKET).remove([item.storage_path]);
+            if (removed.error) toast('اطلاعات ذخیره شد؛ پاک‌سازی فایل قبلی کامل نشد.');
+          }
+          editingMaterialId = '';
+          toast('منبع آموزشی به‌روزرسانی شد.');
+          break;
+        }
         case 'create-material': {
           const type = v('material_type');
           const classId = v('class_id');
@@ -1134,6 +1200,28 @@
         await run(client.from('sessions').update({status:'held'}).eq('id',id));
         toast('جلسه برگزارشده ثبت شد؛ منابع آن برای دانشجویان واجد شرایط آزاد می‌شوند.');
         await loadData(); render();
+      } else if (action === 'edit-material') {
+        if (!isStaff()) throw new Error('دسترسی غیرمجاز.');
+        editingMaterialId = id;
+        page = 'materials';
+        render();
+      } else if (action === 'cancel-edit-material') {
+        editingMaterialId = '';
+        render();
+      } else if (action === 'delete-material') {
+        if (!isStaff()) throw new Error('دسترسی غیرمجاز.');
+        const item = byId(data.materials,id);
+        if (!item) throw new Error('منبع پیدا نشد.');
+        if (!confirm('این منبع و نشانک‌های وابسته حذف شوند؟ این کار برگشت‌پذیر نیست.')) return;
+        const storagePath = await run(client.rpc('htech_lms_delete_material',{p_material_id:id}));
+        let storageCleanupFailed = false;
+        if (storagePath) {
+          const removed = await client.storage.from(BUCKET).remove([storagePath]);
+          storageCleanupFailed = !!removed.error;
+        }
+        if (editingMaterialId === id) editingMaterialId = '';
+        await loadData(); render();
+        toast(storageCleanupFailed ? 'منبع حذف شد؛ پاک‌سازی فایل ذخیره‌شده کامل نشد.' : 'منبع آموزشی حذف شد.');
       } else if (action === 'toggle-material') {
         const item = byId(data.materials,id);
         await run(client.from('materials').update({is_published:!item.is_published}).eq('id',id));
