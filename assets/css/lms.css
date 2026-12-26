@@ -82,6 +82,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .lms-tag.green{background:#e8f5ed;color:#246b43}
 .lms-tag.amber{background:#fff3db;color:#95650c}
 .lms-tag.blue{background:#e9f0fb;color:#345b9b}
+.lms-tag.red{background:#fde9e7;color:#9a342e}
 .lms-form{display:grid;gap:10px}
 .lms-form label{display:grid;gap:5px;font-size:11px;color:#4c5c71;font-weight:700}
 .lms-form input,.lms-form select,.lms-form textarea{width:100%;border:1px solid #dbe3ed;background:#fff;border-radius:9px;padding:10px 12px;color:var(--lms-ink);font-size:12px;min-width:0}
@@ -288,6 +289,13 @@ body{background:var(--lms-bg);color:var(--lms-ink);font-size:14px;line-height:1.
 .lms-exam-page-label{justify-self:center;white-space:nowrap;font-weight:700;color:#20364f}
 .lms-exam-step-controls .lms-btn{max-width:100%;min-height:42px;padding-inline:14px}
 .lms-exam-step-controls .lms-btn:disabled{opacity:.45;cursor:not-allowed}
+.lms-exam-score{font-size:18px;font-weight:800;color:#20364f}
+.lms-exam-review-list{display:grid;gap:10px;margin-top:14px}
+.lms-exam-review-item{padding:12px 14px;border:1px solid #e6e1d7;border-right:4px solid #aeb8c4;border-radius:10px;background:#fff;line-height:1.9}
+.lms-exam-review-item.is-correct{border-right-color:#4b9b68;background:#f8fcf8}
+.lms-exam-review-item.is-wrong{border-right-color:#c45c53;background:#fffafa}
+.lms-exam-review-item h4{margin:0 0 7px;color:#20364f;font-size:13px}
+.lms-exam-review-item p{margin:5px 0 0;font-size:12px}
 @media(max-width:480px){.lms-exam-step-controls{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;font-size:12px}.lms-exam-step-controls .lms-btn{min-height:40px;padding-inline:8px;font-size:12px}.lms-exam-page-label{font-size:12px}}
 
 /* Student dashboard notices */
