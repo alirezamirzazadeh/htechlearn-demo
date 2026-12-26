@@ -1,14 +1,8 @@
 name: Deploy HLearn exam assets
 
+# Manual only until the FTPS endpoint presents a valid, matching certificate.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'index.html'
-      - 'assets/js/lms.js'
-      - 'assets/css/lms.css'
-      - '.github/workflows/hlearn-ftps-deploy.yml'
 
 permissions:
   contents: read
