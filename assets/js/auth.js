@@ -562,7 +562,7 @@
     try {
       if (!window.supabase?.createClient) {
         frame('<section class="auth-card"><h2>کتابخانه احراز هویت بارگذاری نشد</h2>' +
-          message('اتصال به کتابخانه Supabase برقرار نشد. اتصال اینترنت یا دسترسی به jsDelivr را بررسی کنید.','auth-error') +
+          message('کتابخانه داخلی سامانه آموزشی بارگذاری نشد. صفحه را یک بار تازه‌سازی کنید؛ اگر مشکل ادامه داشت، به مدیر سامانه اطلاع دهید.','auth-error') +
           '<button type="button" class="auth-btn" id="retry-auth">تلاش مجدد</button></section>');
         document.getElementById('retry-auth').onclick = () => location.reload();
         return;
