@@ -713,7 +713,7 @@
       const list = data.exams.map(e => {
         const isMcq = e.question_type === 'mcq';
         return card(e.title, classTitle(byId(data.classes,e.class_id) || {}) +
-          ' · ' + dateTime(e.opens_at),
+          ' · شروع: ' + tehranDateTime(e.opens_at) + ' · پایان قطعی: ' + tehranDateTime(e.closes_at) + ' (به وقت تهران)',
           '<p>' + esc(e.description || '') + '</p><p>تعداد سؤال: ' + fa((e.questions || []).length) +
           ' · حداکثر نمره: ' + fa(e.max_score) +
           (isMcq ? ' · چهارگزینه‌ای · زمان: ' + fa(e.duration_minutes || 90) + ' دقیقه' : '') +
@@ -824,7 +824,7 @@
             attempt.score == null ? 'amber' : 'green') : statusTag('آماده شرکت','blue')) + form;
       }
       return card(e.title, isMcq
-        ? 'مدت آزمون: ' + fa(e.duration_minutes || 90) + ' دقیقه'
+        ? 'مدت پاسخ‌گویی: ' + fa(e.duration_minutes || 90) + ' دقیقه · پایان قطعی: ' + tehranDateTime(e.closes_at) + ' به وقت تهران'
         : dateTime(e.opens_at) + ' تا ' + dateTime(e.closes_at),
         '<p>' + esc(e.description || '') + '</p>' + body);
     }).join('');
