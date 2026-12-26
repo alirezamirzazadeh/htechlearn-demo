@@ -281,12 +281,11 @@ body{background:var(--lms-bg);color:var(--lms-ink);font-size:14px;line-height:1.
 @media(max-width:760px){.lms-exam-timer{top:6px;padding:10px 12px;font-size:16px}.lms-mcq-question{padding:12px}.lms-mcq-option{padding:10px}}
 @media(prefers-reduced-motion:reduce){.lms-mcq-option{transition:none}}
 
-
-/* MCQ question navigation and review */
-.lms-exam-navigation{margin:0 0 16px;padding:12px;border:1px solid #e8e4dc;border-radius:12px;background:#fcfbf8}
-.lms-exam-question-index{display:flex;flex-wrap:wrap;gap:7px}
-.lms-exam-index-button{min-width:36px;height:36px;border:1px solid #d6d1c7;border-radius:9px;background:#fff;color:#20364f;font-weight:700;cursor:pointer}
-.lms-exam-index-button.is-answered{border-color:#638d72;background:#edf7ef;color:#31563a}
-.lms-exam-index-button.is-current{outline:2px solid #b08b35;outline-offset:1px}
-.lms-exam-navigation-status,.lms-exam-step-controls{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;color:#596575;font-size:13px}
+/* Compact, responsive exam navigation */
+.lms-exam-step-controls{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;margin:12px 0;color:#596575;font-size:13px}
+.lms-exam-step-controls>[data-exam-step="-1"]{justify-self:start}
+.lms-exam-step-controls>[data-exam-step="1"]{justify-self:end}
+.lms-exam-page-label{justify-self:center;white-space:nowrap;font-weight:700;color:#20364f}
+.lms-exam-step-controls .lms-btn{max-width:100%;min-height:42px;padding-inline:14px}
 .lms-exam-step-controls .lms-btn:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:480px){.lms-exam-step-controls{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;font-size:12px}.lms-exam-step-controls .lms-btn{min-height:40px;padding-inline:8px;font-size:12px}.lms-exam-page-label{font-size:12px}}
