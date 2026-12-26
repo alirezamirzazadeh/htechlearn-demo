@@ -224,11 +224,12 @@ begin
   if auth.uid() is null or jsonb_typeof(p_answers) is distinct from 'object' then
     raise exception 'پاسخ‌های موقت معتبر نیستند.';
   end if;
-  select a,e.duration_minutes into v_attempt,v_duration
+  select a.* into v_attempt
   from public.exam_attempts a join public.exams e on e.id=a.exam_id
   where a.exam_id=p_exam_id and a.student_id=auth.uid() and e.question_type='mcq'
   for update of a;
   if not found then raise exception 'تلاش فعال آزمون پیدا نشد.'; end if;
+  select e.duration_minutes into v_duration from public.exams e where e.id=p_exam_id;
   if v_attempt.submitted_at is not null then raise exception 'این آزمون قبلاً ثبت نهایی شده است.'; end if;
   if v_attempt.started_at is null or clock_timestamp()>v_attempt.started_at+make_interval(mins=>v_duration)+interval '1 minute' then
     raise exception 'زمان پاسخ‌گویی این آزمون پایان یافته است.';
@@ -258,11 +259,13 @@ begin
   if auth.uid() is null or jsonb_typeof(p_answers) is distinct from 'object' then
     raise exception 'پاسخ‌های آزمون معتبر نیستند.';
   end if;
-  select a,e.duration_minutes,e.max_score into v_attempt,v_duration,v_max_score
+  select a.* into v_attempt
   from public.exam_attempts a join public.exams e on e.id=a.exam_id
   where a.exam_id=p_exam_id and a.student_id=auth.uid() and e.question_type='mcq'
   for update of a;
   if not found then raise exception 'تلاش فعال آزمون پیدا نشد.'; end if;
+  select e.duration_minutes,e.max_score into v_duration,v_max_score
+  from public.exams e where e.id=p_exam_id;
   if v_attempt.submitted_at is not null then raise exception 'این آزمون قبلاً ثبت نهایی شده است.'; end if;
   if v_attempt.started_at is null or clock_timestamp()>v_attempt.started_at+make_interval(mins=>v_duration)+interval '1 minute' then
     raise exception 'زمان آزمون پایان یافته است.';
