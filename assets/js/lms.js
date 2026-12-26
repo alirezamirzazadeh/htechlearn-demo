@@ -124,8 +124,9 @@
         if (value !== null) answers[q.id] = String(value);
       });
       try {
-        const result = await client.from('exam_attempts').update({answers:answers})
-          .eq('id',attempt.id).eq('student_id',profile.id);
+        const result = await client.rpc('htech_lms_save_mcq_draft',{
+          p_exam_id:exam.id,p_answers:answers
+        });
         if (result.error) throw result.error;
       } catch (error) {
         console.error('Exam draft could not be saved:',error);
