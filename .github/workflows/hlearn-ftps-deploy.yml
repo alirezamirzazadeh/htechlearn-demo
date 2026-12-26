@@ -1,0 +1,73 @@
+name: Deploy HLearn exam assets
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'assets/js/lms.js'
+      - 'assets/css/lms.css'
+      - '.github/workflows/hlearn-ftps-deploy.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Upload the HLearn app files through verified FTPS
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib, os, ssl
+          from pathlib import PurePosixPath
+
+          required = ("FTP_SERVER", "FTP_USERNAME", "FTP_PASSWORD")
+          if not all(os.environ.get(name) for name in required):
+              raise SystemExit("Required FTPS repository secrets are missing.")
+
+          files = ("index.html", "assets/js/lms.js", "assets/css/lms.css")
+          stage = "connect and verify TLS certificate"
+          try:
+              with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=25) as ftp:
+                  ftp.connect(os.environ["FTP_SERVER"], 21)
+                  ftp.auth()
+                  stage = "authenticate"
+                  ftp.login(os.environ["FTP_USERNAME"], os.environ["FTP_PASSWORD"])
+                  ftp.prot_p()
+
+                  stage = "verify the HLearn document root"
+                  root = ftp.pwd()
+                  entries = {entry.rstrip("/").rsplit("/", 1)[-1] for entry in ftp.nlst()}
+                  if not {"index.html", "assets", "home.html"}.issubset(entries):
+                      raise SystemExit("The FTPS account did not open at the expected HLearn document root.")
+
+                  for relative in files:
+                      stage = "upload " + relative
+                      path = PurePosixPath(relative)
+                      ftp.cwd(root)
+                      if str(path.parent) != ".":
+                          ftp.cwd(path.parent.as_posix())
+                      with open(relative, "rb") as source:
+                          expected_size = os.fstat(source.fileno()).st_size
+                          ftp.storbinary("STOR " + path.name, source)
+                      uploaded_size = ftp.size(path.name)
+                      if uploaded_size != expected_size:
+                          raise SystemExit("Uploaded file size verification failed for " + relative + ".")
+
+                  print("Uploaded and size-verified the three HLearn app files through FTPS.")
+          except ssl.SSLCertVerificationError as exc:
+              print(f"Certificate verification code: {exc.verify_code}; reason: {exc.verify_message}")
+              raise SystemExit("FTPS certificate verification failed before credentials were sent.") from None
+          except (OSError, ftplib.Error) as exc:
+              raise SystemExit(f"FTPS deployment failed at {stage}: {type(exc).__name__}.") from None
+          PY
