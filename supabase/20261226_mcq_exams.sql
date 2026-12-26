@@ -101,7 +101,10 @@ begin
   if p_opens_at is not null and p_closes_at is not null and p_closes_at<=p_opens_at then
     raise exception 'پایان بازه شروع باید بعد از زمان شروع باشد.';
   end if;
-  if p_questions is null or jsonb_typeof(p_questions) is distinct from 'array' or jsonb_array_length(p_questions)=0 then
+  if p_questions is null or jsonb_typeof(p_questions) is distinct from 'array' then
+    raise exception 'ساختار سؤال‌ها معتبر نیست.';
+  end if;
+  if jsonb_array_length(p_questions)=0 then
     raise exception 'حداقل یک سؤال چهارگزینه‌ای لازم است.';
   end if;
   if p_answer_key is null or jsonb_typeof(p_answer_key) is distinct from 'array' then
@@ -122,6 +125,10 @@ begin
        or nullif(trim(q.value->>'prompt'),'') is null
   ) then raise exception 'ساختار سؤال‌ها معتبر نیست.'; end if;
 
+  if exists (
+    select 1 from jsonb_array_elements(p_questions) q
+    where jsonb_typeof(q.value->'options') is distinct from 'array'
+  ) then raise exception 'گزینه‌های سؤال باید به صورت آرایه باشند.'; end if;
   if exists (
     select 1 from jsonb_array_elements(p_questions) q
     where jsonb_array_length(q.value->'options')<>4
