@@ -100,7 +100,7 @@
   }
   function tehranLocalToIso(value) {
     const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
-    if (!match) throw new Error('زمان نمایش نتایج را وارد کنید.');
+    if (!match) throw new Error('تاریخ و زمان را به‌درستی وارد کنید.');
     const parts = match.slice(1).map(Number);
     const naive = Date.UTC(parts[0],parts[1]-1,parts[2],parts[3],parts[4]);
     const shown = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(naive));
@@ -729,8 +729,8 @@
           formStart('create-exam','lms-grid two') +
           select('کلاس','class_id',classOptions(),'required') +
           field('عنوان آزمون','title','text','required') +
-          field('شروع آزمون','opens_at','datetime-local','required') +
-          field('پایان قطعی آزمون','closes_at','datetime-local','required') +
+          field('شروع آزمون (به وقت تهران)','opens_at','datetime-local','required') +
+          field('پایان قطعی آزمون (به وقت تهران)','closes_at','datetime-local','required') +
           field('مدت آزمون (دقیقه)','duration_minutes','number','required min="1" max="480" value="90"') +
           field('حداکثر نمره','max_score','number','required min="0.25" step="0.25" value="20"') +
           field('زمان نمایش نمره و پاسخ‌نامه (به وقت تهران)','results_release_at','datetime-local','required value="' + esc(defaultResultsReleaseLocal()) + '"') +
@@ -1320,8 +1320,8 @@
           const duration = Number(v('duration_minutes'));
           const maxScore = Number(v('max_score'));
           const releaseAt = tehranLocalToIso(v('results_release_at'));
-          const opensAt = v('opens_at') ? new Date(v('opens_at')).toISOString() : '';
-          const closesAt = v('closes_at') ? new Date(v('closes_at')).toISOString() : '';
+          const opensAt = tehranLocalToIso(v('opens_at'));
+          const closesAt = tehranLocalToIso(v('closes_at'));
           if (!Number.isInteger(duration) || duration < 1 || duration > 480) throw new Error('مدت آزمون باید بین ۱ تا ۴۸۰ دقیقه باشد.');
           if (!Number.isFinite(maxScore) || maxScore <= 0) throw new Error('حداکثر نمره باید بیشتر از صفر باشد.');
           if (!opensAt || !closesAt) throw new Error('زمان شروع و پایان قطعی آزمون را وارد کنید.');
