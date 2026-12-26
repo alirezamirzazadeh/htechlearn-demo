@@ -15,6 +15,8 @@
   let busy = false;
   let examTimerHandle = null;
   let examDraftSaveHandle = null;
+  let resultsReleaseTimer = null;
+  let examReviews = new Map();
   let studentSignupEmails = new Map();
   let studentSignupEmailError = false;
   let videoData = null, videoError = '', videoRequest = 0, videoBusy = false;
@@ -82,6 +84,33 @@
   const classOptions = () => data.classes.map(c => ({value:c.id,label:classTitle(c)}));
   const normalizeDigits = value => String(value || '').replace(/[۰-۹٠-٩]/g,d =>
     String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d) % 10));
+  function tehranDateTimeLocal(date) {
+    const parts = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+    const values = Object.fromEntries(parts.map(p => [p.type,p.value]));
+    return values.year + '-' + values.month + '-' + values.day;
+  }
+  function defaultResultsReleaseLocal() {
+    const now = new Date();
+    const parts = tehranDateTimeLocal(now).split('-').map(Number);
+    const tomorrow = new Date(Date.UTC(parts[0],parts[1]-1,parts[2]+1));
+    const y = tomorrow.getUTCFullYear();
+    const m = String(tomorrow.getUTCMonth()+1).padStart(2,'0');
+    const d = String(tomorrow.getUTCDate()).padStart(2,'0');
+    return y + '-' + m + '-' + d + 'T12:00';
+  }
+  function tehranLocalToIso(value) {
+    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
+    if (!match) throw new Error('زمان نمایش نتایج را وارد کنید.');
+    const parts = match.slice(1).map(Number);
+    const naive = Date.UTC(parts[0],parts[1]-1,parts[2],parts[3],parts[4]);
+    const shown = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(naive));
+    const wall = Object.fromEntries(shown.map(p => [p.type,Number(p.value)]));
+    const offset = Date.UTC(wall.year,wall.month-1,wall.day,wall.hour,wall.minute)-naive;
+    return new Date(naive-offset).toISOString();
+  }
+  const tehranDateTime = value => value
+    ? new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',dateStyle:'medium',timeStyle:'short'}).format(new Date(value))
+    : '—';
   function parseMcqQuestions(raw) {
     // Normalize bidi controls and common Persian/full-width pipe variants. In RTL text
     // browsers can display ASCII pipes in a confusing order, so accept one or two pipes.
@@ -238,7 +267,9 @@
       client.from('assignments').select('*').order('created_at',{ascending:false}),
       client.from('assignment_submissions').select('*').order('submitted_at',{ascending:false}),
       client.from('exams').select('*').order('created_at',{ascending:false}),
-      client.from('exam_attempts').select('*').order('submitted_at',{ascending:false}),
+      isStaff()
+        ? client.from('exam_attempts').select('*').order('submitted_at',{ascending:false})
+        : client.rpc('htech_lms_get_my_exam_attempts'),
       client.from('messages').select('*').order('created_at'),
       client.from('student_notes').select('*').order('updated_at',{ascending:false}),
       client.from('student_bookmarks').select('*').order('created_at',{ascending:false}),
@@ -250,6 +281,22 @@
       data.sessions,data.materials,data.assignments,data.submissions,data.exams,
       data.attempts,data.messages,data.notes,data.bookmarks,data.reminders
     ] = results;
+
+    examReviews = new Map();
+    if (isStudent()) {
+      const now = Date.now();
+      const readyAttempts = data.attempts.filter(a => {
+        const exam = byId(data.exams,a.exam_id);
+        return exam && exam.question_type === 'mcq' && a.submitted_at &&
+          (!exam.results_release_at || now >= Date.parse(exam.results_release_at));
+      });
+      const reviews = await Promise.all(readyAttempts.map(async a => {
+        const result = await client.rpc('htech_lms_get_mcq_review',{p_exam_id:a.exam_id});
+        return {examId:a.exam_id,result};
+      }));
+      reviews.forEach(({examId,result}) => examReviews.set(examId,
+        result.error ? {error:result.error.message} : result.data));
+    }
 
     studentSignupEmails = new Map();
     studentSignupEmailError = false;
@@ -686,6 +733,7 @@
           field('پایان بازه شروع آزمون','closes_at','datetime-local','') +
           field('مدت آزمون (دقیقه)','duration_minutes','number','required min="1" max="480" value="90"') +
           field('حداکثر نمره','max_score','number','required min="0.25" step="0.25" value="20"') +
+          field('زمان نمایش نمره و پاسخ‌نامه (به وقت تهران)','results_release_at','datetime-local','required value="' + esc(defaultResultsReleaseLocal()) + '"') +
           textarea('توضیح آزمون','description','') +
           textarea('سؤال‌ها و گزینه‌ها','questions','required rows="12" placeholder="صورت سؤال || گزینه ۱ || گزینه ۲ || گزینه ۳ || گزینه ۴ || شماره پاسخ درست (۱ تا ۴)"') +
           '<p class="lms-note">نمونه: «درآمد چه زمانی شناسایی می‌شود؟ || هنگام دریافت وجه || هنگام تحقق شرایط شناخت || پایان سال || هنگام صدور چک || ۲»</p>' +
@@ -710,8 +758,28 @@
       let body = '';
       if (isMcq) {
         if (attempt && attempt.submitted_at) {
-          body = '<p>نمره: ' + fa(attempt.score) + ' از ' + fa(e.max_score) + '</p>' +
-            statusTag('پاسخ ثبت شد','green');
+          const releaseAt = e.results_release_at ? Date.parse(e.results_release_at) : 0;
+          if (releaseAt > now) {
+            body = '<div class="lms-note lms-exam-result-wait" data-result-release="' + releaseAt + '">پاسخ شما ثبت شده است. نمره و بررسی درست/غلط پاسخ‌ها از ' + esc(tehranDateTime(e.results_release_at)) + ' به وقت تهران نمایش داده می‌شود.</div>';
+          } else {
+            const review = examReviews.get(e.id);
+            const reviewHtml = review && Array.isArray(review.items)
+              ? '<div class="lms-exam-review-list">' + review.items.map((item,index) => {
+                  const q = (e.questions || []).find(question => String(question.id) === String(item.question_id));
+                  const options = q && Array.isArray(q.options) ? q.options : [];
+                  const selected = item.selected_option == null ? null : Number(item.selected_option);
+                  const correct = Number(item.correct_option);
+                  return '<article class="lms-exam-review-item ' + (item.is_correct ? 'is-correct' : 'is-wrong') + '">' +
+                    '<h4>سؤال ' + fa(index+1) + ': ' + esc(item.prompt || (q && q.prompt) || '') + '</h4>' +
+                    statusTag(item.is_correct ? 'پاسخ درست' : 'پاسخ نادرست',item.is_correct ? 'green' : 'red') +
+                    '<p>پاسخ شما: ' + (selected == null || !options[selected] ? 'بدون پاسخ' : esc(options[selected])) + '</p>' +
+                    (!item.is_correct ? '<p>پاسخ صحیح: ' + esc(options[correct] || '—') + '</p>' : '') +
+                  '</article>';
+                }).join('') + '</div>'
+              : (review && review.error ? '<div class="lms-note">نمره ثبت شده است؛ جزئیات پاسخ‌ها فعلاً دریافت نشد. صفحه را دوباره بارگذاری کنید.</div>' : '');
+            body = '<p class="lms-exam-score">نمره: ' + fa(attempt.score) + ' از ' + fa(e.max_score) + '</p>' +
+              statusTag('آزمون ثبت نهایی شد','green') + reviewHtml;
+          }
         } else if (attempt && attempt.started_at) {
           const duration = Math.max(1,Number(e.duration_minutes || 90));
           const durationDeadline = new Date(attempt.started_at).getTime() + duration*60000;
@@ -1068,6 +1136,25 @@
       host.querySelectorAll('form[data-form="submit-exam"]').forEach(form => updateExamQuestionNavigation(form,activeExamQuestionIndex(form)));
     }
     syncExamTimer();
+    syncResultsReleaseRefresh();
+  }
+
+  function syncResultsReleaseRefresh() {
+    clearTimeout(resultsReleaseTimer);
+    resultsReleaseTimer = null;
+    if (!isStudent()) return;
+    const now = Date.now();
+    const nextRelease = data.attempts.reduce((next,attempt) => {
+      const exam = byId(data.exams,attempt.exam_id);
+      const release = exam && exam.results_release_at ? Date.parse(exam.results_release_at) : 0;
+      return attempt.submitted_at && release > now && (!next || release < next) ? release : next;
+    },0);
+    if (nextRelease) {
+      resultsReleaseTimer = setTimeout(async () => {
+        try { await loadData(); render(); }
+        catch (error) { toast('به‌روزرسانی نتیجه آزمون انجام نشد: ' + error.message); }
+      },Math.min(Math.max(1000,nextRelease-Date.now()+500),2147483647));
+    }
   }
 
   async function refresh() {
@@ -1232,15 +1319,17 @@
           const parsed = parseMcqQuestions(v('questions'));
           const duration = Number(v('duration_minutes'));
           const maxScore = Number(v('max_score'));
+          const releaseAt = tehranLocalToIso(v('results_release_at'));
           if (!Number.isInteger(duration) || duration < 1 || duration > 480) throw new Error('مدت آزمون باید بین ۱ تا ۴۸۰ دقیقه باشد.');
           if (!Number.isFinite(maxScore) || maxScore <= 0) throw new Error('حداکثر نمره باید بیشتر از صفر باشد.');
-          await run(client.rpc('htech_lms_create_mcq_exam',{
+          if (Date.parse(releaseAt) <= Date.now()) throw new Error('زمان نمایش نتایج باید در آینده باشد.');
+          await run(client.rpc('htech_lms_create_mcq_exam_with_release',{
             p_class_id:v('class_id'),p_title:v('title'),p_description:v('description') || null,
             p_questions:parsed.questions,p_answer_key:parsed.answerKey,
             p_opens_at:v('opens_at') ? new Date(v('opens_at')).toISOString() : null,
             p_closes_at:v('closes_at') ? new Date(v('closes_at')).toISOString() : null,
             p_duration_minutes:duration,p_max_score:maxScore,
-            p_is_published:f.get('is_published') === 'on'
+            p_is_published:f.get('is_published') === 'on',p_results_release_at:releaseAt
           }));
           toast('آزمون چهارگزینه‌ای ثبت شد.');
           break;
