@@ -267,8 +267,9 @@ begin
   select e.duration_minutes,e.max_score into v_duration,v_max_score
   from public.exams e where e.id=p_exam_id;
   if v_attempt.submitted_at is not null then raise exception 'این آزمون قبلاً ثبت نهایی شده است.'; end if;
-  if v_attempt.started_at is null or clock_timestamp()>v_attempt.started_at+make_interval(mins=>v_duration)+interval '1 minute' then
-    raise exception 'زمان آزمون پایان یافته است.';
+  if v_attempt.started_at is null then raise exception 'زمان شروع آزمون ثبت نشده است.'; end if;
+  if clock_timestamp()>v_attempt.started_at+make_interval(mins=>v_duration)+interval '1 minute' then
+    p_answers:=coalesce(v_attempt.answers,'{}'::jsonb);
   end if;
   if exists (
     select 1 from jsonb_each(p_answers) a
@@ -335,3 +336,4 @@ grant execute on function public.htech_lms_create_mcq_exam(uuid,text,text,jsonb,
 grant execute on function public.htech_lms_start_mcq_exam(uuid) to authenticated;
 grant execute on function public.htech_lms_save_mcq_draft(uuid,jsonb) to authenticated;
 grant execute on function public.htech_lms_submit_mcq_exam(uuid,jsonb) to authenticated;
+revoke all on function public.htech_lms_protect_exam_grade() from public,anon;
