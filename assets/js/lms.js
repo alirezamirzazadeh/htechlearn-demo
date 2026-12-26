@@ -14,6 +14,8 @@
   let openMaterialPanels = new Set();
   let editingMaterialId = '';
   let busy = false;
+  let examTimerHandle = null;
+  let examDraftSaveHandle = null;
   let studentSignupEmails = new Map();
   let studentSignupEmailError = false;
   let videoData = null, videoError = '', videoRequest = 0, videoBusy = false;
@@ -79,6 +81,90 @@
     return (course ? course.title : 'درس') + ' · کلاس ' + (c.section || '۱');
   };
   const classOptions = () => data.classes.map(c => ({value:c.id,label:classTitle(c)}));
+
+  const normalizeDigits = value => String(value || '').replace(/[۰-۹٠-٩]/g,d =>
+    String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d) % 10));
+  function parseMcqQuestions(raw) {
+    const lines = String(raw || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    if (!lines.length) throw new Error('حداقل یک سؤال چهارگزینه‌ای وارد کنید.');
+    const questions = [], answerKey = [];
+    lines.forEach((line,index) => {
+      const parts = line.split('||').map(x => x.trim());
+      if (parts.length !== 6 || parts.some(x => !x)) {
+        throw new Error('ساختار سؤال ' + fa(index+1) + ' درست نیست؛ شش بخش را با || جدا کنید.');
+      }
+      const correct = Number(normalizeDigits(parts[5]));
+      if (!Number.isInteger(correct) || correct < 1 || correct > 4) {
+        throw new Error('شماره پاسخ درست سؤال ' + fa(index+1) + ' باید بین ۱ تا ۴ باشد.');
+      }
+      const id = 'q' + (index+1);
+      questions.push({id:id,prompt:parts[0],options:parts.slice(1,5)});
+      answerKey.push({question_id:id,correct_option:correct-1});
+    });
+    return {questions,answerKey};
+  }
+  function orderedExamQuestions(exam, attempt) {
+    const questions = exam.questions || [];
+    const ids = Array.isArray(attempt && attempt.question_order) ? attempt.question_order.map(String) : [];
+    if (!ids.length) return questions;
+    const byQuestion = new Map(questions.map(q => [String(q.id),q]));
+    const ordered = ids.map(id => byQuestion.get(id)).filter(Boolean);
+    return ordered.length === questions.length ? ordered : questions;
+  }
+  function queueExamDraftSave(form) {
+    if (!form || form.dataset.form !== 'submit-exam') return;
+    const exam = byId(data.exams,form.elements.exam_id && form.elements.exam_id.value);
+    const attempt = exam && data.attempts.find(a => a.exam_id === exam.id && a.student_id === profile.id);
+    if (!exam || !attempt || exam.question_type !== 'mcq') return;
+    clearTimeout(examDraftSaveHandle);
+    examDraftSaveHandle = setTimeout(async () => {
+      const formData = new FormData(form), answers = {};
+      (exam.questions || []).forEach(q => {
+        const value = formData.get('answer_' + q.id);
+        if (value !== null) answers[q.id] = String(value);
+      });
+      try {
+        const result = await client.from('exam_attempts').update({answers:answers})
+          .eq('id',attempt.id).eq('student_id',profile.id);
+        if (result.error) throw result.error;
+      } catch (error) {
+        console.error('Exam draft could not be saved:',error);
+      }
+    },350);
+  }
+  function syncExamTimer() {
+    clearInterval(examTimerHandle);
+    examTimerHandle = null;
+    const timer = root.querySelector('[data-exam-deadline]');
+    if (!timer) return;
+    const form = timer.closest('form[data-form="submit-exam"]');
+    const deadline = Date.parse(timer.dataset.examDeadline || '');
+    if (!form || !Number.isFinite(deadline)) return;
+    let submittedForTimeout = false;
+    const update = () => {
+      const remaining = Math.max(0,deadline-Date.now());
+      const seconds = Math.floor(remaining/1000);
+      const hh = Math.floor(seconds/3600);
+      const mm = Math.floor((seconds%3600)/60);
+      const ss = seconds%60;
+      const two = n => Number(n).toLocaleString('fa-IR',{minimumIntegerDigits:2,useGrouping:false});
+      timer.textContent = hh
+        ? 'زمان باقی‌مانده: ' + two(hh) + ':' + two(mm) + ':' + two(ss)
+        : 'زمان باقی‌مانده: ' + two(mm) + ':' + two(ss);
+      if (remaining <= 0) {
+        clearInterval(examTimerHandle);
+        examTimerHandle = null;
+        if (!submittedForTimeout) {
+          submittedForTimeout = true;
+          toast('زمان آزمون تمام شد؛ پاسخ‌های ذخیره‌شده ارسال می‌شوند.');
+          form.requestSubmit();
+        }
+      }
+    };
+    update();
+    if (Date.now() < deadline) examTimerHandle = setInterval(update,1000);
+  }
+
   const sessionOptions = classId => data.sessions
     .filter(s => !classId || s.class_id === classId)
     .map(s => ({value:s.id,label:'جلسه ' + fa(s.session_number) + ' ـ ' + s.title}));
@@ -536,18 +622,27 @@
     if (!attempts.length) return empty('هنوز پاسخی برای این آزمون ارسال نشده است.');
     return '<div class="lms-stack">' + attempts.map(a => {
       const answers = a.answers || {};
-      const answerHtml = (exam.questions || []).map((q,i) =>
-        '<div class="lms-answer-block"><b>سؤال ' + fa(i+1) + ': ' + esc(q.prompt) +
-        '</b><p class="lms-preserve">' + esc(answers[q.id] || 'پاسخی ثبت نشده است.') +
-        '</p></div>').join('');
+      const isMcq = exam.question_type === 'mcq';
+      const ordered = isMcq ? orderedExamQuestions(exam,a) : (exam.questions || []);
+      const answerHtml = ordered.map((q,i) => {
+        const raw = answers[q.id];
+        const answerText = isMcq
+          ? (raw == null || !q.options ? 'پاسخی ثبت نشده است.' : (q.options[Number(raw)] || 'پاسخ نامعتبر'))
+          : (raw || 'پاسخی ثبت نشده است.');
+        return '<div class="lms-answer-block"><b>سؤال ' + fa(i+1) + ': ' + esc(q.prompt) +
+          '</b><p class="lms-preserve">' + esc(answerText) + '</p></div>';
+      }).join('');
+      const grading = isMcq
+        ? '<p class="lms-note">نمره‌گذاری خودکار: ' + fa(a.score || 0) + ' از ' + fa(exam.max_score) + '</p>'
+        : formStart('grade-exam','lms-grid two') +
+          '<input type="hidden" name="attempt_id" value="' + esc(a.id) + '">' +
+          field('نمره از ' + fa(exam.max_score),'score','number',
+            'required min="0" max="' + esc(exam.max_score) + '" step="0.25" value="' + esc(a.score == null ? '' : a.score) + '"') +
+          textarea('بازخورد استاد','feedback','') +
+          '<div class="lms-form-actions">' + formEnd('ثبت ارزیابی آزمون') + '</div></form>';
       return card(studentName(a.student_id) + ' · ' + dateTime(a.submitted_at),
         a.score == null ? 'در انتظار ارزیابی' : 'نمره ثبت شده: ' + fa(a.score),
-        answerHtml + formStart('grade-exam','lms-grid two') +
-        '<input type="hidden" name="attempt_id" value="' + esc(a.id) + '">' +
-        field('نمره از ' + fa(exam.max_score),'score','number',
-          'required min="0" max="' + esc(exam.max_score) + '" step="0.25" value="' + esc(a.score == null ? '' : a.score) + '"') +
-        textarea('بازخورد استاد','feedback','') +
-        '<div class="lms-form-actions">' + formEnd('ثبت ارزیابی آزمون') + '</div></form>');
+        answerHtml + grading);
     }).join('') + '</div>';
   }
 
@@ -557,26 +652,35 @@
       (exams.length ? '<div class="lms-stack">' + exams.map(e => card(e.title,classTitle(byId(data.classes,e.class_id) || {}),examAttemptsCards(e))).join('') + '</div>' : empty('هنوز پاسخی برای بررسی ارسال نشده است.'));
   }
 
+
   function examsPage() {
     if (isStaff()) {
-      const list = data.exams.map(e => card(e.title, classTitle(byId(data.classes,e.class_id) || {}) +
-        ' · ' + dateTime(e.opens_at),
-        '<p>' + esc(e.description || '') + '</p><p>تعداد سؤال: ' + fa((e.questions || []).length) +
-        ' · حداکثر نمره: ' + fa(e.max_score) + '</p><div class="lms-card-actions">' +
-        statusTag(e.is_published ? 'منتشر شده' : 'پیش‌نویس',e.is_published ? 'green' : 'amber') +
-        actionBtn(e.is_published ? 'لغو انتشار' : 'انتشار','toggle-exam',e.id,'primary') +
-        '</div><div class="lms-section"><h3>پاسخ‌های دانشجویان</h3>' +
-        examAttemptsCards(e) + '</div>')).join('');
-      return heading('آزمون‌ها','سؤال‌های تشریحی تعریف کنید؛ دانشجو پاسخ می‌دهد و نمره نهایی توسط استاد ثبت می‌شود.') +
-        card('ایجاد آزمون','هر خط از کادر سؤال‌ها یک سؤال مستقل خواهد بود.',
+      const list = data.exams.map(e => {
+        const isMcq = e.question_type === 'mcq';
+        return card(e.title, classTitle(byId(data.classes,e.class_id) || {}) +
+          ' · ' + dateTime(e.opens_at),
+          '<p>' + esc(e.description || '') + '</p><p>تعداد سؤال: ' + fa((e.questions || []).length) +
+          ' · حداکثر نمره: ' + fa(e.max_score) +
+          (isMcq ? ' · چهارگزینه‌ای · زمان: ' + fa(e.duration_minutes || 90) + ' دقیقه' : '') +
+          '</p><div class="lms-card-actions">' +
+          statusTag(e.is_published ? 'منتشر شده' : 'پیش‌نویس',e.is_published ? 'green' : 'amber') +
+          actionBtn(e.is_published ? 'لغو انتشار' : 'انتشار','toggle-exam',e.id,'primary') +
+          '</div><div class="lms-section"><h3>پاسخ‌های دانشجویان</h3>' +
+          examAttemptsCards(e) + '</div>');
+      }).join('');
+      return heading('آزمون‌ها','آزمون چهارگزینه‌ای با زمان محدود؛ پاسخ درست به دانشجو نمایش داده نمی‌شود.') +
+        card('ایجاد آزمون چهارگزینه‌ای',
+          'هر خط یک سؤال: صورت سؤال || گزینه ۱ || گزینه ۲ || گزینه ۳ || گزینه ۴ || شماره پاسخ درست',
           formStart('create-exam','lms-grid two') +
           select('کلاس','class_id',classOptions(),'required') +
           field('عنوان آزمون','title','text','required') +
           field('شروع آزمون','opens_at','datetime-local','') +
-          field('پایان آزمون','closes_at','datetime-local','') +
-          field('حداکثر نمره','max_score','number','required min="0" step="0.25" value="20"') +
+          field('پایان بازه شروع آزمون','closes_at','datetime-local','') +
+          field('مدت آزمون (دقیقه)','duration_minutes','number','required min="1" max="480" value="90"') +
+          field('حداکثر نمره','max_score','number','required min="0.25" step="0.25" value="20"') +
           textarea('توضیح آزمون','description','') +
-          textarea('سؤال‌ها (هر سؤال در یک خط)','questions','required placeholder="سؤال اول&#10;سؤال دوم"') +
+          textarea('سؤال‌ها و گزینه‌ها','questions','required rows="12" placeholder="صورت سؤال || گزینه ۱ || گزینه ۲ || گزینه ۳ || گزینه ۴ || شماره پاسخ درست (۱ تا ۴)"') +
+          '<p class="lms-note">نمونه: «درآمد چه زمانی شناسایی می‌شود؟ || هنگام دریافت وجه || هنگام تحقق شرایط شناخت || پایان سال || هنگام صدور چک || ۲»</p>' +
           '<label class="lms-check"><input type="checkbox" name="is_published"> انتشار فوری</label>' +
           '<div class="lms-form-actions">' + formEnd('ثبت آزمون') + '</div></form>') +
         (list ? '<div class="lms-stack">' + list + '</div>' : empty('آزمونی ثبت نشده است.'));
@@ -584,27 +688,60 @@
     const list = data.exams.filter(e => e.is_published).map(e => {
       const attempt = data.attempts.find(a => a.exam_id === e.id && a.student_id === profile.id);
       const qs = e.questions || [];
+      const isMcq = e.question_type === 'mcq' && qs.every(q => Array.isArray(q.options) && q.options.length === 4);
       const answers = attempt && attempt.answers ? attempt.answers : {};
       const now = Date.now();
       const isOpen = (!e.opens_at || now >= new Date(e.opens_at).getTime()) &&
         (!e.closes_at || now <= new Date(e.closes_at).getTime());
-      const form = attempt && attempt.score != null ? '<p>نمره: ' + fa(attempt.score) + ' از ' + fa(e.max_score) +
-        '</p><p>' + esc(attempt.feedback || '') + '</p>' :
-        (!isOpen ? '<div class="lms-note">این آزمون در حال حاضر در بازه مجاز پاسخ‌گویی نیست.</div>' :
-        formStart('submit-exam','lms-form') +
-        '<input type="hidden" name="exam_id" value="' + esc(e.id) + '">' +
-        qs.map((q,i) => '<label>سؤال ' + fa(i+1) + ': ' + esc(q.prompt) +
-          '<textarea name="answer_' + i + '" required>' +
-          esc(attempt && attempt.answers ? attempt.answers[q.id] || '' : '') +
-          '</textarea></label>').join('') +
-        formEnd(attempt ? 'به‌روزرسانی پاسخ‌ها' : 'ارسال پاسخ آزمون'));
-      return card(e.title, dateTime(e.opens_at) + ' تا ' + dateTime(e.closes_at),
-        '<p>' + esc(e.description || '') + '</p><p>حداکثر نمره: ' + fa(e.max_score) + '</p>' +
-        (attempt ? statusTag(attempt.score == null ? 'پاسخ ثبت شده / در انتظار نمره' : 'ارزیابی شده',
-          attempt.score == null ? 'amber' : 'green') : statusTag('آماده شرکت','blue')) +
-        form);
+      let body = '';
+      if (isMcq) {
+        if (attempt && attempt.submitted_at) {
+          body = '<p>نمره: ' + fa(attempt.score) + ' از ' + fa(e.max_score) + '</p>' +
+            statusTag('پاسخ ثبت شد','green');
+        } else if (attempt && attempt.started_at) {
+          const duration = Math.max(1,Number(e.duration_minutes || 90));
+          const deadline = new Date(new Date(attempt.started_at).getTime() + duration*60000).toISOString();
+          body = '<div class="lms-exam-timer" role="timer" aria-live="polite" data-exam-deadline="' + esc(deadline) + '"></div>' +
+            '<p class="lms-note">با پایان زمان، پاسخ‌های انتخاب‌شده به‌صورت خودکار ارسال می‌شوند. پاسخ‌ها هنگام انتخاب ذخیره می‌شوند.</p>' +
+            formStart('submit-exam','lms-form') +
+            '<input type="hidden" name="exam_id" value="' + esc(e.id) + '">' +
+            orderedExamQuestions(e,attempt).map((q,i) =>
+              '<fieldset class="lms-mcq-question"><legend>سؤال ' + fa(i+1) + ': ' + esc(q.prompt) + '</legend>' +
+              q.options.map((option,optionIndex) =>
+                '<label class="lms-mcq-option"><input type="radio" name="answer_' + esc(q.id) +
+                '" value="' + optionIndex + '" required' +
+                (String(answers[q.id]) === String(optionIndex) ? ' checked' : '') + '><span>' +
+                esc(['الف','ب','ج','د'][optionIndex]) + ') ' + esc(option) + '</span></label>'
+              ).join('') + '</fieldset>'
+            ).join('') +
+            '<div class="lms-form-actions">' + formEnd('ثبت نهایی پاسخ‌ها') + '</div></form>';
+        } else {
+          body = isOpen
+            ? '<p>مدت آزمون: ' + fa(e.duration_minutes || 90) + ' دقیقه</p>' +
+              actionBtn('شروع آزمون','start-exam',e.id,'primary')
+            : '<div class="lms-note">این آزمون در حال حاضر در بازه مجاز شروع نیست.</div>';
+        }
+      } else {
+        const form = attempt && attempt.score != null
+          ? '<p>نمره: ' + fa(attempt.score) + ' از ' + fa(e.max_score) + '</p><p>' + esc(attempt.feedback || '') + '</p>'
+          : (!isOpen ? '<div class="lms-note">این آزمون در حال حاضر در بازه مجاز پاسخ‌گویی نیست.</div>' :
+            formStart('submit-exam','lms-form') +
+            '<input type="hidden" name="exam_id" value="' + esc(e.id) + '">' +
+            qs.map((q,i) => '<label>سؤال ' + fa(i+1) + ': ' + esc(q.prompt) +
+              '<textarea name="answer_' + i + '" required>' +
+              esc(attempt && attempt.answers ? attempt.answers[q.id] || '' : '') +
+              '</textarea></label>').join('') +
+            formEnd(attempt ? 'به‌روزرسانی پاسخ‌ها' : 'ارسال پاسخ آزمون'));
+        body = '<p>حداکثر نمره: ' + fa(e.max_score) + '</p>' +
+          (attempt ? statusTag(attempt.score == null ? 'پاسخ ثبت شده / در انتظار نمره' : 'ارزیابی شده',
+            attempt.score == null ? 'amber' : 'green') : statusTag('آماده شرکت','blue')) + form;
+      }
+      return card(e.title, isMcq
+        ? 'مدت آزمون: ' + fa(e.duration_minutes || 90) + ' دقیقه'
+        : dateTime(e.opens_at) + ' تا ' + dateTime(e.closes_at),
+        '<p>' + esc(e.description || '') + '</p>' + body);
     }).join('');
-    return heading('آزمون‌های من','آزمون‌های منتشرشده کلاس‌های شما در این بخش قرار می‌گیرند.') +
+    return heading('آزمون‌های من','آزمون‌های منتشرشده کلاس شما در این بخش نمایش داده می‌شوند.') +
       (list ? '<div class="lms-stack">' + list + '</div>' : empty('آزمون فعالی برای شما وجود ندارد.'));
   }
 
@@ -908,6 +1045,7 @@
     shell();
     const host = $('.lms-content');
     if (host) host.innerHTML = pageBody();
+    syncExamTimer();
   }
 
   async function refresh() {
@@ -1094,31 +1232,49 @@
           break;
         }
         case 'create-exam': {
-          const questions = v('questions').split(/\r?\n/).map(x => x.trim()).filter(Boolean)
-            .map((prompt,i) => ({id:'q' + (i+1),prompt:prompt}));
-          if (!questions.length) throw new Error('حداقل یک سؤال وارد کنید.');
-          await run(client.from('exams').insert({
-            class_id:v('class_id'),title:v('title'),description:v('description') || null,
-            questions:questions,opens_at:v('opens_at') ? new Date(v('opens_at')).toISOString() : null,
-            closes_at:v('closes_at') ? new Date(v('closes_at')).toISOString() : null,
-            max_score:Number(v('max_score')),is_published:f.get('is_published') === 'on',created_by:profile.id
+          const parsed = parseMcqQuestions(v('questions'));
+          const duration = Number(v('duration_minutes'));
+          const maxScore = Number(v('max_score'));
+          if (!Number.isInteger(duration) || duration < 1 || duration > 480) throw new Error('مدت آزمون باید بین ۱ تا ۴۸۰ دقیقه باشد.');
+          if (!Number.isFinite(maxScore) || maxScore <= 0) throw new Error('حداکثر نمره باید بیشتر از صفر باشد.');
+          await run(client.rpc('htech_lms_create_mcq_exam',{
+            p_class_id:v('class_id'),p_title:v('title'),p_description:v('description') || null,
+            p_questions:parsed.questions,p_answer_key:parsed.answerKey,
+            p_opens_at:v('opens_at') ? new Date(v('opens_at')).toISOString() : null,
+            p_closes_at:v('closes_at') ? new Date(v('closes_at')).toISOString() : null,
+            p_duration_minutes:duration,p_max_score:maxScore,
+            p_is_published:f.get('is_published') === 'on'
           }));
-          toast('آزمون ثبت شد.');
+          toast('آزمون چهارگزینه‌ای ثبت شد.');
           break;
         }
         case 'submit-exam': {
           const exam = byId(data.exams,v('exam_id'));
           if (!exam) throw new Error('آزمون پیدا نشد.');
-          const answers = {};
-          (exam.questions || []).forEach((q,i) => { answers[q.id] = v('answer_' + i); });
-          const existing = data.attempts.find(a => a.exam_id === exam.id && a.student_id === profile.id);
-          if (existing && existing.score != null) throw new Error('این آزمون نمره‌گذاری شده است.');
-          const payload = {answers:answers,submitted_at:new Date().toISOString()};
-          const response = existing
-            ? await client.from('exam_attempts').update(payload).eq('id',existing.id)
-            : await client.from('exam_attempts').insert(Object.assign(payload,{exam_id:exam.id,student_id:profile.id}));
-          if (response.error) throw response.error;
-          toast('پاسخ آزمون ثبت شد.');
+          if (exam.question_type === 'mcq') {
+            const attempt = data.attempts.find(a => a.exam_id === exam.id && a.student_id === profile.id);
+            if (!attempt || !attempt.started_at || attempt.submitted_at) throw new Error('وضعیت تلاش آزمون معتبر نیست.');
+            const answers = {};
+            (exam.questions || []).forEach(q => {
+              const value = f.get('answer_' + q.id);
+              if (value !== null) answers[q.id] = String(value);
+            });
+            await run(client.rpc('htech_lms_submit_mcq_exam',{
+              p_exam_id:exam.id,p_answers:answers
+            }));
+            toast('پاسخ‌ها ثبت و آزمون نمره‌گذاری شد.');
+          } else {
+            const answers = {};
+            (exam.questions || []).forEach((q,i) => { answers[q.id] = v('answer_' + i); });
+            const existing = data.attempts.find(a => a.exam_id === exam.id && a.student_id === profile.id);
+            if (existing && existing.score != null) throw new Error('این آزمون نمره‌گذاری شده است.');
+            const payload = {answers:answers,submitted_at:new Date().toISOString()};
+            const response = existing
+              ? await client.from('exam_attempts').update(payload).eq('id',existing.id)
+              : await client.from('exam_attempts').insert(Object.assign(payload,{exam_id:exam.id,student_id:profile.id}));
+            if (response.error) throw response.error;
+            toast('پاسخ آزمون ثبت شد.');
+          }
           break;
         }
         case 'grade-exam': {
@@ -1160,6 +1316,8 @@
 
   function onChange(event) {
     const el = event.target;
+    const examForm = el && el.closest ? el.closest('form[data-form="submit-exam"]') : null;
+    if (examForm && el.type === 'radio') queueExamDraftSave(examForm);
     const kind = el && el.dataset ? el.dataset.change : '';
     if (!kind) return;
     if (kind === 'video-class') {selectedClassId=el.value;loadVideo();return;}
@@ -1229,6 +1387,11 @@
       } else if (action === 'toggle-assignment') {
         const item = byId(data.assignments,id);
         await run(client.from('assignments').update({is_published:!item.is_published}).eq('id',id));
+        await loadData(); render();
+      } else if (action === 'start-exam') {
+        const exam = byId(data.exams,id);
+        if (!exam || exam.question_type !== 'mcq' || !exam.is_published) throw new Error('این آزمون برای شروع در دسترس نیست.');
+        await run(client.rpc('htech_lms_start_mcq_exam',{p_exam_id:exam.id}));
         await loadData(); render();
       } else if (action === 'toggle-exam') {
         const item = byId(data.exams,id);
