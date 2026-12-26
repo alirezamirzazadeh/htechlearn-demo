@@ -143,7 +143,7 @@
     examTimerHandle = null;
     const timer = root.querySelector('[data-exam-deadline]');
     if (!timer) return;
-    const form = timer.closest('form[data-form="submit-exam"]');
+    const form = timer.parentElement && timer.parentElement.querySelector('form[data-form="submit-exam"]');
     const deadline = Date.parse(timer.dataset.examDeadline || '');
     if (!form || !Number.isFinite(deadline)) return;
     let submittedForTimeout = false;
@@ -162,6 +162,7 @@
         examTimerHandle = null;
         if (!submittedForTimeout) {
           submittedForTimeout = true;
+          form.dataset.timedOutSubmit = 'true';
           toast('زمان آزمون تمام شد؛ پاسخ‌های ذخیره‌شده ارسال می‌شوند.');
           form.noValidate = true;
           form.requestSubmit();
@@ -170,6 +171,42 @@
     };
     update();
     if (Date.now() < deadline) examTimerHandle = setInterval(update,1000);
+  }
+
+  function activeExamQuestionIndex(form) {
+    const pages = Array.from(form.querySelectorAll('[data-exam-question-index]'));
+    const index = pages.findIndex(page => !page.hidden);
+    return index < 0 ? 0 : index;
+  }
+  function updateExamQuestionNavigation(form, index) {
+    const pages = Array.from(form.querySelectorAll('[data-exam-question-index]'));
+    if (!pages.length) return;
+    const current = Math.max(0,Math.min(pages.length-1,Number(index) || 0));
+    const nav = Array.from(form.querySelectorAll('[data-exam-index]'));
+    let answered = 0;
+    pages.forEach((page,i) => {
+      page.hidden = i !== current;
+      const hasAnswer = !!page.querySelector('input[type="radio"]:checked');
+      if (hasAnswer) answered++;
+      const button = nav[i];
+      if (button) {
+        button.classList.toggle('is-current',i===current);
+        button.classList.toggle('is-answered',hasAnswer);
+        button.setAttribute('aria-current',i===current?'step':'false');
+        button.setAttribute('aria-label','سؤال '+fa(i+1)+(hasAnswer?'، پاسخ داده شده':'، بی‌پاسخ'));
+      }
+    });
+    const label = form.querySelector('[data-exam-page-label]');
+    if (label) label.textContent = 'سؤال ' + fa(current+1) + ' از ' + fa(pages.length);
+    const count = form.querySelector('[data-exam-answered-count]');
+    if (count) count.textContent = fa(answered) + ' از ' + fa(pages.length) + ' پاسخ داده شده';
+    const prev = form.querySelector('[data-exam-step="-1"]');
+    const next = form.querySelector('[data-exam-step="1"]');
+    if (prev) prev.disabled = current===0;
+    if (next) next.disabled = current===pages.length-1;
+  }
+  function showExamQuestion(form,index) {
+    updateExamQuestionNavigation(form,index);
   }
 
   const sessionOptions = classId => data.sessions
@@ -708,19 +745,25 @@
         } else if (attempt && attempt.started_at) {
           const duration = Math.max(1,Number(e.duration_minutes || 90));
           const deadline = new Date(new Date(attempt.started_at).getTime() + duration*60000).toISOString();
+          const ordered = orderedExamQuestions(e,attempt);
           body = '<div class="lms-exam-timer" role="timer" aria-live="polite" data-exam-deadline="' + esc(deadline) + '"></div>' +
-            '<p class="lms-note">با پایان زمان، پاسخ‌های انتخاب‌شده به‌صورت خودکار ارسال می‌شوند. پاسخ‌ها هنگام انتخاب ذخیره می‌شوند.</p>' +
+            '<p class="lms-note">می‌توانید بین سؤال‌ها جابه‌جا شوید و پاسخ‌ها را تا ثبت نهایی تغییر دهید؛ انتخاب‌ها خودکار ذخیره می‌شوند.</p>' +
             formStart('submit-exam','lms-form') +
             '<input type="hidden" name="exam_id" value="' + esc(e.id) + '">' +
-            orderedExamQuestions(e,attempt).map((q,i) =>
-              '<fieldset class="lms-mcq-question"><legend>سؤال ' + fa(i+1) + ': ' + esc(q.prompt) + '</legend>' +
+            '<div class="lms-exam-navigation"><div class="lms-exam-question-index" aria-label="فهرست سؤال‌ها">' +
+            ordered.map((q,i) => '<button type="button" class="lms-exam-index-button" data-action="exam-question" data-id="' + esc(e.id) + '" data-exam-index="' + i + '">' + fa(i+1) + '</button>').join('') +
+            '</div><div class="lms-exam-navigation-status"><span data-exam-page-label>سؤال ۱ از ' + fa(ordered.length) + '</span><span data-exam-answered-count>۰ از ' + fa(ordered.length) + ' پاسخ داده شده</span></div></div>' +
+            ordered.map((q,i) =>
+              '<fieldset class="lms-mcq-question" data-exam-question-index="' + i + '"' + (i===0?'':' hidden') + '><legend>سؤال ' + fa(i+1) + ': ' + esc(q.prompt) + '</legend>' +
               q.options.map((option,optionIndex) =>
                 '<label class="lms-mcq-option"><input type="radio" name="answer_' + esc(q.id) +
-                '" value="' + optionIndex + '" required' +
+                '" value="' + optionIndex + '"' +
                 (String(answers[q.id]) === String(optionIndex) ? ' checked' : '') + '><span>' +
                 esc(['الف','ب','ج','د'][optionIndex]) + ') ' + esc(option) + '</span></label>'
               ).join('') + '</fieldset>'
             ).join('') +
+            '<div class="lms-exam-step-controls"><button type="button" class="lms-btn" data-action="exam-step" data-id="' + esc(e.id) + '" data-exam-step="-1" disabled>سؤال قبلی</button>' +
+            '<button type="button" class="lms-btn" data-action="exam-step" data-id="' + esc(e.id) + '" data-exam-step="1">سؤال بعدی</button></div>' +
             '<div class="lms-form-actions">' + formEnd('ثبت نهایی پاسخ‌ها') + '</div></form>';
         } else {
           body = isOpen
@@ -1051,7 +1094,10 @@
     }
     shell();
     const host = $('.lms-content');
-    if (host) host.innerHTML = pageBody();
+    if (host) {
+      host.innerHTML = pageBody();
+      host.querySelectorAll('form[data-form="submit-exam"]').forEach(form => updateExamQuestionNavigation(form,activeExamQuestionIndex(form)));
+    }
     syncExamTimer();
   }
 
@@ -1076,6 +1122,16 @@
     const form = event.target.closest('form[data-form]');
     if (!form) return;
     event.preventDefault();
+    if (form.dataset.form === 'submit-exam') {
+      const exam = byId(data.exams,form.elements.exam_id && form.elements.exam_id.value);
+      if (exam && exam.question_type === 'mcq' && form.dataset.timedOutSubmit !== 'true') {
+        const unanswered = Array.from(form.querySelectorAll('[data-exam-question-index]'))
+          .filter(question => !question.querySelector('input[type="radio"]:checked')).length;
+        const warning = 'با ثبت نهایی، دیگر نمی‌توانید پاسخ‌ها را تغییر دهید. مطمئن هستید؟' +
+          (unanswered ? '\n\n' + fa(unanswered) + ' سؤال هنوز بی‌پاسخ است و پاسخ خالی نمره نمی‌گیرد.' : '');
+        if (!window.confirm(warning)) return;
+      }
+    }
     if (busy) return;
     busy = true;
     const button = form.querySelector('button[type="submit"]');
@@ -1324,7 +1380,10 @@
   function onChange(event) {
     const el = event.target;
     const examForm = el && el.closest ? el.closest('form[data-form="submit-exam"]') : null;
-    if (examForm && el.type === 'radio') queueExamDraftSave(examForm);
+    if (examForm && el.type === 'radio') {
+      updateExamQuestionNavigation(examForm,activeExamQuestionIndex(examForm));
+      queueExamDraftSave(examForm);
+    }
     const kind = el && el.dataset ? el.dataset.change : '';
     if (!kind) return;
     if (kind === 'video-class') {selectedClassId=el.value;loadVideo();return;}
@@ -1340,7 +1399,13 @@
     const action = button.dataset.action;
     const id = button.dataset.id;
     try {
-      if (action === 'navigate') {
+      if (action === 'exam-question' || action === 'exam-step') {
+        const form = button.closest('form[data-form="submit-exam"]');
+        if (!form) return;
+        const current = activeExamQuestionIndex(form);
+        const target = action === 'exam-step' ? current + Number(button.dataset.examStep || 0) : Number(button.dataset.examIndex || 0);
+        showExamQuestion(form,target);
+      } else if (action === 'navigate') {
         page = id;
         selectedClassId = '';
         if(page==='videos')await loadVideo();else {videoData=null;videoRequest++;render();}
