@@ -88,13 +88,13 @@
     // Normalize bidi controls and common Persian/full-width pipe variants. In RTL text
     // browsers can display ASCII pipes in a confusing order, so accept one or two pipes.
     const normalized = String(raw || '')
-      .replace(/[\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]/g,'')
+      .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'')
       .replace(/[｜∥¦]/g,'|');
-    const lines = normalized.split(/\\r?\\n/).map(x => x.trim()).filter(Boolean);
+    const lines = normalized.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
     if (!lines.length) throw new Error('حداقل یک سؤال چهارگزینه‌ای وارد کنید.');
     const questions = [], answerKey = [];
     lines.forEach((line,index) => {
-      const parts = line.split(/\\s*\\|{1,2}\\s*/).map(x => x.trim());
+      const parts = line.split(/\s*\|{1,2}\s*/).map(x => x.trim());
       if (parts.length !== 6 || parts.some(x => !x)) {
         throw new Error('سؤال ' + fa(index+1) + ': ۶ بخش لازم است؛ صورت سؤال، ۴ گزینه و شماره پاسخ درست. بین بخش‌ها | یا || بگذارید.');
       }
