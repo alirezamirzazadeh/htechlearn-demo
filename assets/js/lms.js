@@ -729,14 +729,14 @@
           formStart('create-exam','lms-grid two') +
           select('کلاس','class_id',classOptions(),'required') +
           field('عنوان آزمون','title','text','required') +
-          field('شروع آزمون','opens_at','datetime-local','') +
-          field('پایان بازه شروع آزمون','closes_at','datetime-local','') +
+          field('شروع آزمون','opens_at','datetime-local','required') +
+          field('پایان قطعی آزمون','closes_at','datetime-local','required') +
           field('مدت آزمون (دقیقه)','duration_minutes','number','required min="1" max="480" value="90"') +
           field('حداکثر نمره','max_score','number','required min="0.25" step="0.25" value="20"') +
           field('زمان نمایش نمره و پاسخ‌نامه (به وقت تهران)','results_release_at','datetime-local','required value="' + esc(defaultResultsReleaseLocal()) + '"') +
           textarea('توضیح آزمون','description','') +
           textarea('سؤال‌ها و گزینه‌ها','questions','required rows="12" placeholder="صورت سؤال || گزینه ۱ || گزینه ۲ || گزینه ۳ || گزینه ۴ || شماره پاسخ درست (۱ تا ۴)"') +
-          '<p class="lms-note">نمونه: «درآمد چه زمانی شناسایی می‌شود؟ || هنگام دریافت وجه || هنگام تحقق شرایط شناخت || پایان سال || هنگام صدور چک || ۲»</p>' +
+          '<p class="lms-note">تا «پایان قطعی آزمون» پاسخ‌ها باید نهایی شوند. زمان‌سنج هر دانشجو زودتر از پایان قطعی یا پایان مدت اختصاصی او تمام شود، همان لحظه پاسخ‌های ذخیره‌شده را ثبت می‌کند. نمونه سؤال: «درآمد چه زمانی شناسایی می‌شود؟ || هنگام دریافت وجه || هنگام تحقق شرایط شناخت || پایان سال || هنگام صدور چک || ۲»</p>' +
           '<label class="lms-check"><input type="checkbox" name="is_published"> انتشار فوری</label>' +
           '<div class="lms-form-actions">' + formEnd('ثبت آزمون') + '</div></form>') +
         (list ? '<div class="lms-stack">' + list + '</div>' : empty('آزمونی ثبت نشده است.'));
@@ -754,7 +754,7 @@
       const isMcq = e.question_type === 'mcq' && qs.every(q => Array.isArray(q.options) && q.options.length === 4);
       const answers = attempt && attempt.answers ? attempt.answers : {};
       const isOpen = (!e.opens_at || now >= new Date(e.opens_at).getTime()) &&
-        (!e.closes_at || now <= new Date(e.closes_at).getTime());
+        (!e.closes_at || now < new Date(e.closes_at).getTime());
       let body = '';
       if (isMcq) {
         if (attempt && attempt.submitted_at) {
@@ -1320,14 +1320,17 @@
           const duration = Number(v('duration_minutes'));
           const maxScore = Number(v('max_score'));
           const releaseAt = tehranLocalToIso(v('results_release_at'));
+          const opensAt = v('opens_at') ? new Date(v('opens_at')).toISOString() : '';
+          const closesAt = v('closes_at') ? new Date(v('closes_at')).toISOString() : '';
           if (!Number.isInteger(duration) || duration < 1 || duration > 480) throw new Error('مدت آزمون باید بین ۱ تا ۴۸۰ دقیقه باشد.');
           if (!Number.isFinite(maxScore) || maxScore <= 0) throw new Error('حداکثر نمره باید بیشتر از صفر باشد.');
+          if (!opensAt || !closesAt) throw new Error('زمان شروع و پایان قطعی آزمون را وارد کنید.');
+          if (Date.parse(closesAt) <= Date.parse(opensAt)) throw new Error('پایان قطعی آزمون باید بعد از زمان شروع باشد.');
           if (Date.parse(releaseAt) <= Date.now()) throw new Error('زمان نمایش نتایج باید در آینده باشد.');
           await run(client.rpc('htech_lms_create_mcq_exam_with_release',{
             p_class_id:v('class_id'),p_title:v('title'),p_description:v('description') || null,
             p_questions:parsed.questions,p_answer_key:parsed.answerKey,
-            p_opens_at:v('opens_at') ? new Date(v('opens_at')).toISOString() : null,
-            p_closes_at:v('closes_at') ? new Date(v('closes_at')).toISOString() : null,
+            p_opens_at:opensAt,p_closes_at:closesAt,
             p_duration_minutes:duration,p_max_score:maxScore,
             p_is_published:f.get('is_published') === 'on',p_results_release_at:releaseAt
           }));
