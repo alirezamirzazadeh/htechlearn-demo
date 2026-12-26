@@ -280,3 +280,13 @@ body{background:var(--lms-bg);color:var(--lms-ink);font-size:14px;line-height:1.
 .lms-mcq-option:has(input:checked){border-color:#b08b35;background:#fff7df;box-shadow:inset 0 0 0 1px #b08b35}
 @media(max-width:760px){.lms-exam-timer{top:6px;padding:10px 12px;font-size:16px}.lms-mcq-question{padding:12px}.lms-mcq-option{padding:10px}}
 @media(prefers-reduced-motion:reduce){.lms-mcq-option{transition:none}}
+
+
+/* MCQ question navigation and review */
+.lms-exam-navigation{margin:0 0 16px;padding:12px;border:1px solid #e8e4dc;border-radius:12px;background:#fcfbf8}
+.lms-exam-question-index{display:flex;flex-wrap:wrap;gap:7px}
+.lms-exam-index-button{min-width:36px;height:36px;border:1px solid #d6d1c7;border-radius:9px;background:#fff;color:#20364f;font-weight:700;cursor:pointer}
+.lms-exam-index-button.is-answered{border-color:#638d72;background:#edf7ef;color:#31563a}
+.lms-exam-index-button.is-current{outline:2px solid #b08b35;outline-offset:1px}
+.lms-exam-navigation-status,.lms-exam-step-controls{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;color:#596575;font-size:13px}
+.lms-exam-step-controls .lms-btn:disabled{opacity:.45;cursor:not-allowed}
