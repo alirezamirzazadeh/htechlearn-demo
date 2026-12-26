@@ -85,13 +85,18 @@
   const normalizeDigits = value => String(value || '').replace(/[۰-۹٠-٩]/g,d =>
     String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d) % 10));
   function parseMcqQuestions(raw) {
-    const lines = String(raw || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    // Normalize bidi controls and common Persian/full-width pipe variants. In RTL text
+    // browsers can display ASCII pipes in a confusing order, so accept one or two pipes.
+    const normalized = String(raw || '')
+      .replace(/[\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]/g,'')
+      .replace(/[｜∥¦]/g,'|');
+    const lines = normalized.split(/\\r?\\n/).map(x => x.trim()).filter(Boolean);
     if (!lines.length) throw new Error('حداقل یک سؤال چهارگزینه‌ای وارد کنید.');
     const questions = [], answerKey = [];
     lines.forEach((line,index) => {
-      const parts = line.split('||').map(x => x.trim());
+      const parts = line.split(/\\s*\\|{1,2}\\s*/).map(x => x.trim());
       if (parts.length !== 6 || parts.some(x => !x)) {
-        throw new Error('ساختار سؤال ' + fa(index+1) + ' درست نیست؛ شش بخش را با || جدا کنید.');
+        throw new Error('سؤال ' + fa(index+1) + ': ۶ بخش لازم است؛ صورت سؤال، ۴ گزینه و شماره پاسخ درست. بین بخش‌ها | یا || بگذارید.');
       }
       const correct = Number(normalizeDigits(parts[5]));
       if (!Number.isInteger(correct) || correct < 1 || correct > 4) {
