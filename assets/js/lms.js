@@ -693,12 +693,18 @@
           '<div class="lms-form-actions">' + formEnd('ثبت آزمون') + '</div></form>') +
         (list ? '<div class="lms-stack">' + list + '</div>' : empty('آزمونی ثبت نشده است.'));
     }
-    const list = data.exams.filter(e => e.is_published).map(e => {
+    const now = Date.now();
+    const list = data.exams.filter(e => {
+      if (!e.is_published) return false;
+      const hasAttempt = data.attempts.some(a => a.exam_id === e.id && a.student_id === profile.id);
+      const beforeOpen = e.opens_at && now < new Date(e.opens_at).getTime();
+      const afterClose = e.closes_at && now > new Date(e.closes_at).getTime();
+      return hasAttempt || (!beforeOpen && !afterClose);
+    }).map(e => {
       const attempt = data.attempts.find(a => a.exam_id === e.id && a.student_id === profile.id);
       const qs = e.questions || [];
       const isMcq = e.question_type === 'mcq' && qs.every(q => Array.isArray(q.options) && q.options.length === 4);
       const answers = attempt && attempt.answers ? attempt.answers : {};
-      const now = Date.now();
       const isOpen = (!e.opens_at || now >= new Date(e.opens_at).getTime()) &&
         (!e.closes_at || now <= new Date(e.closes_at).getTime());
       let body = '';
@@ -708,7 +714,9 @@
             statusTag('پاسخ ثبت شد','green');
         } else if (attempt && attempt.started_at) {
           const duration = Math.max(1,Number(e.duration_minutes || 90));
-          const deadline = new Date(new Date(attempt.started_at).getTime() + duration*60000).toISOString();
+          const durationDeadline = new Date(attempt.started_at).getTime() + duration*60000;
+          const examClose = e.closes_at ? new Date(e.closes_at).getTime() : Infinity;
+          const deadline = new Date(Math.min(durationDeadline,examClose)).toISOString();
           const ordered = orderedExamQuestions(e,attempt);
           body = '<div class="lms-exam-timer" role="timer" aria-live="polite" data-exam-deadline="' + esc(deadline) + '"></div>' +
             formStart('submit-exam','lms-form') +
