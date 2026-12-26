@@ -158,6 +158,7 @@
         if (!submittedForTimeout) {
           submittedForTimeout = true;
           toast('زمان آزمون تمام شد؛ پاسخ‌های ذخیره‌شده ارسال می‌شوند.');
+          form.noValidate = true;
           form.requestSubmit();
         }
       }
