@@ -216,7 +216,7 @@
       phoneInput.addEventListener('blur',()=>{const normalized=normalizeIranPhone(phoneInput.value);if(normalized)phoneInput.value=normalized;});
     }
     const forgot=document.getElementById('forgot-password');
-    if(forgot)forgot.onclick=()=>recoveryRequest(document.getElementById('email')?.value||'');
+    if(forgot)forgot.onclick=()=>recoveryRequest();
   }
 
   async function resendSignupConfirmation(email) {
@@ -307,22 +307,84 @@
   }
 
 
-  function recoveryRequest(email = '') {
-    frame('<section class="auth-card"><h2>تعیین یا بازیابی رمز عبور</h2><p class="auth-muted">ایمیل حساب خود را وارد کنید تا لینک امن تعیین رمز ارسال شود.</p><div id="recovery-feedback" role="status"></div><form id="recovery-form" class="auth-form"><label for="recovery-email">ایمیل</label><input id="recovery-email" type="email" required autocomplete="email"><button class="auth-btn" type="submit">ارسال لینک تعیین رمز عبور</button></form><button type="button" id="recovery-back" class="register-link">بازگشت به ورود</button></section>');
-    document.getElementById('recovery-email').value = email;
+  // Recovery uses Supabase's existing signed SMS.ir hook. Never create an account here.
+  const internationalPhone = value => {
+    const local = normalizeIranPhone(value);
+    return local ? '+98' + local.slice(1) : '';
+  };
+  const smsFailure = error => {
+    const status = Number(error?.status || 0);
+    if (status === 429) return 'تعداد درخواست‌ها زیاد است. کمی صبر کنید و دوباره تلاش کنید.';
+    if (status >= 500 || !status) return 'در حال حاضر ارسال پیامک ممکن نیست. کمی بعد تلاش کنید یا با مدیر سامانه تماس بگیرید.';
+    return '';
+  };
+  function recoveryRequest() {
+    frame('<section class="auth-card"><h2>تعیین یا بازیابی رمز عبور</h2><p class="auth-muted">شماره همراه تأییدشده حساب را وارد کنید. کد یک‌بارمصرف به همان شماره پیامک می‌شود.</p><div id="recovery-feedback" role="status"></div><form id="recovery-form" class="auth-form"><label for="recovery-phone">شماره همراه</label><input id="recovery-phone" type="tel" required inputmode="tel" autocomplete="tel" dir="ltr" placeholder="09xxxxxxxxx"><button class="auth-btn" type="submit">ارسال کد پیامکی</button></form><p class="auth-note">اگر هنوز شماره همراه حساب را تأیید نکرده‌اید، برای بازیابی رمز با مدیر سامانه تماس بگیرید.</p><a class="register-link" href="?verify-mobile=1">ورود و تأیید شماره برای بازیابی‌های بعدی</a><button type="button" id="recovery-back" class="register-link">بازگشت به ورود</button></section>');
     document.getElementById('recovery-back').onclick = () => { mode='login'; authForm(); };
     document.getElementById('recovery-form').onsubmit = async event => {
       event.preventDefault();
       const button = event.currentTarget.querySelector('button');
       const feedback = document.getElementById('recovery-feedback');
+      const phone = internationalPhone(document.getElementById('recovery-phone').value);
+      if (!phone) { feedback.innerHTML = message('شماره همراه معتبر وارد کنید.','auth-error'); return; }
       button.disabled = true;
       try {
-        const { error } = await client.auth.resetPasswordForEmail(document.getElementById('recovery-email').value.trim(), {redirectTo:SITE_URL});
-        if (error) throw error;
-        feedback.innerHTML = message('اگر حساب واجد شرایط باشد، لینک تعیین رمز به ایمیل شما ارسال خواهد شد. صندوق ورودی و پوشه هرزنامه را بررسی کنید.','auth-success');
-      } catch (error) {
-        feedback.innerHTML = message(error.message || 'ارسال لینک ناموفق بود.','auth-error');
-      } finally { button.disabled = false; }
+        const { error } = await client.auth.signInWithOtp({phone,options:{shouldCreateUser:false,channel:'sms'}});
+        if(error && smsFailure(error)) throw new Error(smsFailure(error));
+        // Do not reveal whether the number belongs to an account.
+        recoveryCode(phone);
+      } catch(error) { feedback.innerHTML = message(smsFailure(error)||error.message,'auth-error'); }
+      finally { button.disabled = false; }
+    };
+  }
+  function recoveryCode(phone) {
+    frame('<section class="auth-card"><h2>کد تأیید پیامکی</h2><p class="auth-muted">اگر شماره واردشده متعلق به حساب تأییدشده باشد، کد پیامکی دریافت می‌کنید. کد را وارد کنید.</p><div id="recovery-feedback" role="status"></div><form id="sms-code-form" class="auth-form"><label for="sms-code">کد شش‌رقمی</label><input id="sms-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required dir="ltr"><button class="auth-btn" type="submit">تأیید کد و تعیین رمز جدید</button></form><button class="register-link" id="sms-back" type="button">اصلاح شماره / ارسال دوباره</button></section>');
+    document.getElementById('sms-back').onclick = recoveryRequest;
+    document.getElementById('sms-code-form').onsubmit = async event => {
+      event.preventDefault();
+      const button = event.currentTarget.querySelector('button');
+      const feedback = document.getElementById('recovery-feedback');
+      const token = normalizeDigits(document.getElementById('sms-code').value).trim();
+      if(!/^\d{6}$/.test(token)){feedback.innerHTML=message('کد شش‌رقمی را وارد کنید.','auth-error');return;}
+      button.disabled=true;
+      try {
+        const {data,error}=await client.auth.verifyOtp({phone,token,type:'sms'});
+        if(error || !data.session || !data.user?.phone_confirmed_at) throw new Error('کد نامعتبر یا منقضی شده است.');
+        const {data:authorized,error:profileError}=await client.from('profiles').select('role,approval_status,phone').eq('id',data.user.id).single();
+        if(profileError || authorized?.approval_status!=='approved' || authorized.role!=='student' || internationalPhone(authorized.phone)!==phone){
+          await client.auth.signOut({scope:'local'}); throw new Error('بازیابی پیامکی برای این حساب در دسترس نیست. با مدیر سامانه تماس بگیرید.');
+        }
+        showPasswordSetup();
+      }catch(error){const host=document.getElementById('recovery-feedback');if(host)host.innerHTML=message(error.message||'تأیید کد انجام نشد.','auth-error');else if(document.getElementById('auth-feedback'))document.getElementById('auth-feedback').innerHTML=message(error.message,'auth-error');}
+      finally{button.disabled=false;}
+    };
+  }
+  // Optional enrollment: only after normal sign-in and only the profile's registered phone.
+  function verifyRegisteredMobile(user,profile) {
+    const phone=internationalPhone(profile.phone);
+    const done=()=>{history.replaceState(null,'',location.pathname);loadProfile(user);};
+    if(!phone || profile.role!=='student') return done();
+    if(user.phone_confirmed_at && internationalPhone(user.phone)===phone){
+      frame('<section class="auth-card"><h2>شماره همراه تأیید شده است</h2><p>بازیابی رمز پیامکی برای حساب شما فعال است.</p><button class="auth-btn" id="mobile-done">ورود به سامانه</button></section>');
+      document.getElementById('mobile-done').onclick=done;return;
+    }
+    if(user.phone_confirmed_at && internationalPhone(user.phone)!==phone){
+      frame('<section class="auth-card"><h2>تأیید شماره همراه</h2><p>شماره ثبت‌شده با شماره تأییدشده متفاوت است. برای بررسی با مدیر سامانه تماس بگیرید.</p><button class="auth-btn" id="mobile-done">بازگشت به سامانه</button></section>');document.getElementById('mobile-done').onclick=done;return;
+    }
+    frame('<section class="auth-card"><h2>تأیید شماره همراه ثبت‌شده</h2><p class="auth-muted">برای فعال‌کردن بازیابی رمز پیامکی، مالکیت شماره '+esc(profile.phone)+' را تأیید کنید. این مرحله اختیاری است.</p><div id="mobile-feedback" role="status"></div><button class="auth-btn" id="mobile-send">ارسال کد پیامکی</button><form id="mobile-code-form" class="auth-form" hidden><label for="mobile-code">کد شش‌رقمی</label><input id="mobile-code" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr"><button class="auth-btn" type="submit">تأیید شماره</button></form><button type="button" class="register-link" id="mobile-done">فعلاً نه؛ ورود به سامانه</button></section>');
+    document.getElementById('mobile-done').onclick=done;
+    document.getElementById('mobile-send').onclick=async event=>{
+      const btn=event.currentTarget, fb=document.getElementById('mobile-feedback');btn.disabled=true;
+      try{const {error}=await client.auth.updateUser({phone});if(error)throw error;document.getElementById('mobile-code-form').hidden=false;fb.innerHTML=message('کد را پس از دریافت وارد کنید.','auth-success');}
+      catch(error){fb.innerHTML=message(smsFailure(error)||'تأیید این شماره ممکن نیست. با مدیر سامانه تماس بگیرید.','auth-error');}
+      finally{btn.disabled=false;}
+    };
+    document.getElementById('mobile-code-form').onsubmit=async event=>{
+      event.preventDefault();const btn=event.currentTarget.querySelector('button'),fb=document.getElementById('mobile-feedback');const token=normalizeDigits(document.getElementById('mobile-code').value).trim();
+      if(!/^\d{6}$/.test(token)){fb.innerHTML=message('کد شش‌رقمی را وارد کنید.','auth-error');return;}
+      btn.disabled=true;
+      try{const {data,error}=await client.auth.verifyOtp({phone,token,type:'phone_change'});if(error||!data.user?.phone_confirmed_at||internationalPhone(data.user.phone)!==phone)throw new Error('کد نامعتبر یا منقضی شده است.');history.replaceState(null,'',location.pathname);await loadProfile(data.user);}
+      catch(error){fb.innerHTML=message(error.message,'auth-error');}finally{btn.disabled=false;}
     };
   }
 
@@ -396,6 +458,7 @@
         document.getElementById('role-signout').onclick = signOut;
         return;
       }
+      if (new URLSearchParams(location.search).get('verify-mobile') === '1' && profile.role === 'student') return verifyRegisteredMobile(user,profile);
       if (profile.role === 'admin') return adminPanel();
       launchApp(profile);
     } catch (error) {
