@@ -353,7 +353,19 @@
     const assessed = graded.reduce((n,s) => n + Number(byId(data.assignments,s.assignment_id)?.max_score || 0),0) +
       data.attempts.filter(a => a.student_id === profile.id && a.score != null)
         .reduce((n,a) => n + Number(byId(data.exams,a.exam_id)?.max_score || 0),0);
+    const activeClassIds = new Set(data.classes.map(c => c.id));
+    const dashboardNotices = data.messages
+      .filter(m => m.recipient_id === profile.id && m.sender_id !== profile.id && activeClassIds.has(m.class_id))
+      .sort((a,b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      .slice(0,3);
+    const noticeCard = dashboardNotices.length
+      ? card('اعلان‌های استاد','پیام‌های مهم کلاس‌های شما',
+          '<div class="lms-dashboard-notices">' + dashboardNotices.map(m =>
+            '<article class="lms-dashboard-notice"><small>' + dateTime(m.created_at) + '</small><p class="lms-preserve">' + esc(m.body) + '</p></article>'
+          ).join('') + '</div>')
+      : '';
     return heading('فضای یادگیری شما','کلاس‌ها، منابع و تکالیف در یک محیط منظم و قابل دسترس.') +
+      noticeCard +
       '<div class="lms-stats">' +
         stat('کلاس‌های فعال',fa(data.classes.length),'▣') +
         stat('منابع آزادشده',fa(data.materials.length),'▤') +
