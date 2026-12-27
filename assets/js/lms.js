@@ -673,33 +673,93 @@
       (rows ? '<div class="lms-stack">' + rows + '</div>' : empty('هنوز پاسخی برای بررسی ارسال نشده است.'));
   }
 
+  // Exam review is read-only. Staff details are fetched on expansion, rather than loading every student's answers.
+  function mcqReviewHtml(exam, review, staff = false) {
+    if (!review || !Array.isArray(review.items) || !review.items.length) {
+      return '<div class="lms-note">جزئیات پاسخ‌ها فعلاً دریافت نشد. صفحه را دوباره بارگذاری کنید.</div>';
+    }
+    const items = review.items;
+    const correctCount = items.filter(item => item.is_correct === true).length;
+    const missingCount = items.filter(item => item.selected_option == null).length;
+    const wrongCount = items.length - correctCount - missingCount;
+    return '<div class="lms-result-counts">' +
+      statusTag(fa(correctCount) + ' پاسخ درست','green') +
+      statusTag(fa(wrongCount) + ' پاسخ نادرست','red') +
+      statusTag(fa(missingCount) + ' بدون پاسخ','amber') + '</div>' +
+      '<div class="lms-exam-review-list">' + items.map((item,index) => {
+        const q = (exam.questions || []).find(question => String(question.id) === String(item.question_id));
+        const options = Array.isArray(item.options) ? item.options : (q && Array.isArray(q.options) ? q.options : []);
+        const selected = item.selected_option == null ? null : Number(item.selected_option);
+        const correct = item.correct_option == null ? null : Number(item.correct_option);
+        const missing = selected == null;
+        const right = item.is_correct === true;
+        const status = missing ? 'بدون پاسخ' : (right ? 'پاسخ درست' : 'پاسخ نادرست');
+        return '<article class="lms-exam-review-item ' + (missing ? 'is-missing' : (right ? 'is-correct' : 'is-wrong')) + '">' +
+          '<h4>سؤال ' + fa(index+1) + ': ' + esc(item.prompt || (q && q.prompt) || '') + '</h4>' +
+          statusTag(status,missing ? 'amber' : (right ? 'green' : 'red')) +
+          '<p>' + (staff ? 'پاسخ دانشجو: ' : 'پاسخ شما: ') + (missing ? 'بدون پاسخ' : esc(options[selected] ?? '—')) + '</p>' +
+          (!right ? '<p>پاسخ صحیح: ' + esc(correct == null ? '—' : (options[correct] ?? '—')) + '</p>' : '') +
+        '</article>';
+      }).join('') + '</div>';
+  }
+
+  async function loadStaffExamReview(panel) {
+    if (!panel.open || !isStaff() || panel.dataset.reviewState === 'loading' || panel.dataset.reviewState === 'done') return;
+    const host = panel.querySelector('[data-staff-review-content]');
+    const attempt = byId(data.attempts,panel.dataset.staffAttempt);
+    const exam = attempt && byId(data.exams,attempt.exam_id);
+    if (!host || !attempt || !attempt.submitted_at || !exam) return;
+    panel.dataset.reviewState = 'loading';
+    host.textContent = 'در حال دریافت جزئیات پاسخ‌ها…';
+    try {
+      const review = await run(client.rpc('htech_lms_staff_mcq_review',{p_attempt_id:attempt.id}));
+      if (!panel.isConnected) return;
+      if (!review || !Array.isArray(review.items) || !review.items.length) throw new Error('Review unavailable');
+      host.innerHTML = mcqReviewHtml(exam,review,true);
+      panel.dataset.reviewState = 'done';
+    } catch (error) {
+      if (!panel.isConnected) return;
+      panel.dataset.reviewState = 'error';
+      host.textContent = 'جزئیات دریافت نشد. این بخش را ببندید و دوباره باز کنید.';
+    }
+  }
+
   function examAttemptsCards(exam) {
     const attempts = data.attempts.filter(a => a.exam_id === exam.id);
+    const submitted = attempts.filter(a => a.submitted_at);
+    const pending = attempts.filter(a => !a.submitted_at);
     if (!attempts.length) return empty('هنوز پاسخی برای این آزمون ارسال نشده است.');
-    return '<div class="lms-stack">' + attempts.map(a => {
+    const summary = '<div class="lms-result-counts">' + statusTag(fa(submitted.length) + ' ثبت نهایی','green') +
+      (pending.length ? statusTag(fa(pending.length) + ' بدون ثبت نهایی','amber') : '') + '</div>';
+    const rows = submitted.map(a => {
       const answers = a.answers || {};
       const isMcq = exam.question_type === 'mcq';
       const ordered = isMcq ? orderedExamQuestions(exam,a) : (exam.questions || []);
-      const answerHtml = ordered.map((q,i) => {
-        const raw = answers[q.id];
-        const answerText = isMcq
-          ? (raw == null || !q.options ? 'پاسخی ثبت نشده است.' : (q.options[Number(raw)] || 'پاسخ نامعتبر'))
-          : (raw || 'پاسخی ثبت نشده است.');
-        return '<div class="lms-answer-block"><b>سؤال ' + fa(i+1) + ': ' + esc(q.prompt) +
-          '</b><p class="lms-preserve">' + esc(answerText) + '</p></div>';
-      }).join('');
+      const answered = ordered.filter(q => answers[q.id] != null && answers[q.id] !== '').length;
+      const answerHtml = isMcq
+        ? '<div data-staff-review-content class="lms-review-content" aria-live="polite">در حال دریافت جزئیات پاسخ‌ها…</div>'
+        : ordered.map((q,i) => '<div class="lms-answer-block"><b>سؤال ' + fa(i+1) + ': ' + esc(q.prompt) +
+          '</b><p class="lms-preserve">' + esc(answers[q.id] || 'پاسخی ثبت نشده است.') + '</p></div>').join('');
       const grading = isMcq
-        ? '<p class="lms-note">نمره‌گذاری خودکار: ' + fa(a.score || 0) + ' از ' + fa(exam.max_score) + '</p>'
+        ? (a.feedback ? '<p class="lms-note">' + esc(a.feedback) + '</p>' : '')
         : formStart('grade-exam','lms-grid two') +
           '<input type="hidden" name="attempt_id" value="' + esc(a.id) + '">' +
           field('نمره از ' + fa(exam.max_score),'score','number',
             'required min="0" max="' + esc(exam.max_score) + '" step="0.25" value="' + esc(a.score == null ? '' : a.score) + '"') +
           textarea('بازخورد استاد','feedback','') +
           '<div class="lms-form-actions">' + formEnd('ثبت ارزیابی آزمون') + '</div></form>';
-      return card(studentName(a.student_id) + ' · ' + dateTime(a.submitted_at),
-        a.score == null ? 'در انتظار ارزیابی' : 'نمره ثبت شده: ' + fa(a.score),
-        answerHtml + grading);
-    }).join('') + '</div>';
+      const score = a.score == null ? statusTag('در انتظار ارزیابی','amber') :
+        statusTag(fa(a.score) + ' از ' + fa(exam.max_score),'green');
+      return '<details class="lms-student-result"' + (isMcq ? ' data-staff-attempt="' + esc(a.id) + '"' : '') + '>' +
+        '<summary><span class="lms-student-result-name"><strong>' + esc(studentName(a.student_id)) + '</strong><small>' +
+        esc(tehranDateTime(a.submitted_at)) + ' · ' + fa(answered) + ' از ' + fa(ordered.length) + ' پاسخ</small></span>' +
+        score + '<span class="lms-result-chevron" aria-hidden="true">⌄</span></summary>' +
+        '<div class="lms-student-result-body">' + answerHtml + grading + '</div></details>';
+    }).join('');
+    const pendingHtml = pending.length ? '<details class="lms-student-result lms-pending-results"><summary><strong>تلاش‌های بدون ثبت نهایی</strong>' +
+      statusTag(fa(pending.length),'amber') + '<span class="lms-result-chevron" aria-hidden="true">⌄</span></summary><div class="lms-student-result-body">' +
+      pending.map(a => '<p>' + esc(studentName(a.student_id)) + ' · ' + fa(Object.keys(a.answers || {}).length) + ' پاسخ ذخیره‌شده</p>').join('') + '</div></details>' : '';
+    return summary + '<div class="lms-result-stack">' + rows + pendingHtml + '</div>';
   }
 
   function examReviewPage() {
@@ -723,7 +783,7 @@
           '</div><div class="lms-section"><h3>پاسخ‌های دانشجویان</h3>' +
           examAttemptsCards(e) + '</div>');
       }).join('');
-      return heading('آزمون‌ها','آزمون چهارگزینه‌ای با زمان محدود؛ پاسخ درست به دانشجو نمایش داده نمی‌شود.') +
+      return heading('آزمون‌ها','آزمون چهارگزینه‌ای با زمان محدود؛ پاسخ‌نامه دانشجو فقط پس از زمان انتشار نتایج نمایش داده می‌شود.') +
         card('ایجاد آزمون چهارگزینه‌ای',
           'هر خط یک سؤال: صورت سؤال || گزینه ۱ || گزینه ۲ || گزینه ۳ || گزینه ۴ || شماره پاسخ درست',
           formStart('create-exam','lms-grid two') +
@@ -763,20 +823,7 @@
             body = '<div class="lms-note lms-exam-result-wait" data-result-release="' + releaseAt + '">پاسخ شما ثبت شده است. نمره و بررسی درست/غلط پاسخ‌ها از ' + esc(tehranDateTime(e.results_release_at)) + ' به وقت تهران نمایش داده می‌شود.</div>';
           } else {
             const review = examReviews.get(e.id);
-            const reviewHtml = review && Array.isArray(review.items)
-              ? '<div class="lms-exam-review-list">' + review.items.map((item,index) => {
-                  const q = (e.questions || []).find(question => String(question.id) === String(item.question_id));
-                  const options = q && Array.isArray(q.options) ? q.options : [];
-                  const selected = item.selected_option == null ? null : Number(item.selected_option);
-                  const correct = Number(item.correct_option);
-                  return '<article class="lms-exam-review-item ' + (item.is_correct ? 'is-correct' : 'is-wrong') + '">' +
-                    '<h4>سؤال ' + fa(index+1) + ': ' + esc(item.prompt || (q && q.prompt) || '') + '</h4>' +
-                    statusTag(item.is_correct ? 'پاسخ درست' : 'پاسخ نادرست',item.is_correct ? 'green' : 'red') +
-                    '<p>پاسخ شما: ' + (selected == null || !options[selected] ? 'بدون پاسخ' : esc(options[selected])) + '</p>' +
-                    (!item.is_correct ? '<p>پاسخ صحیح: ' + esc(options[correct] || '—') + '</p>' : '') +
-                  '</article>';
-                }).join('') + '</div>'
-              : (review && review.error ? '<div class="lms-note">نمره ثبت شده است؛ جزئیات پاسخ‌ها فعلاً دریافت نشد. صفحه را دوباره بارگذاری کنید.</div>' : '');
+            const reviewHtml = mcqReviewHtml(e,review);
             body = '<p class="lms-exam-score">نمره: ' + fa(attempt.score) + ' از ' + fa(e.max_score) + '</p>' +
               statusTag('آزمون ثبت نهایی شد','green') + reviewHtml;
           }
@@ -1133,6 +1180,7 @@
     const host = $('.lms-content');
     if (host) {
       host.innerHTML = pageBody();
+      host.querySelectorAll('details[data-staff-attempt]').forEach(panel => panel.addEventListener('toggle',() => loadStaffExamReview(panel)));
       host.querySelectorAll('form[data-form="submit-exam"]').forEach(form => updateExamQuestionNavigation(form,activeExamQuestionIndex(form)));
     }
     syncExamTimer();
