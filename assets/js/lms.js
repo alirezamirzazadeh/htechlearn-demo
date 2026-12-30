@@ -537,13 +537,13 @@
   function materialsPage() {
     if (isStaff()) {
       const options = classOptions();
-      const sessionOpts = [{value:'',label:'بدون اتصال به جلسه'}].concat(sessionOptions());
+      const sessionOpts = materialSessionOptions(options[0]?.value || '');
       const list = data.materials;
-      return heading('بانک منابع آموزشی','متن، فایل، لینک یا ویدئوی هر جلسه را ثبت و زمان انتشار آن را کنترل کنید.') +
-        card('افزودن منبع آموزشی','برای فایل‌های بارگذاری‌شده، دسترسی خصوصی و امضای موقت لینک استفاده می‌شود.',
+      return heading('بانک منابع آموزشی','منبع هر جلسه را ثبت کنید؛ فهرست پایین به ترتیب کلاس و جلسه مرتب شده است.') +
+        card('افزودن منبع آموزشی','ابتدا کلاس و جلسه را مشخص کنید؛ برای منابع عمومی، گزینهٔ مستقل را انتخاب کنید. فایل‌ها با لینک خصوصی موقت ارائه می‌شوند.',
           formStart('create-material','lms-grid two') +
           select('کلاس','class_id',options,'required data-material-class') +
-          select('جلسه مرتبط','session_id',sessionOpts,'') +
+          select('جلسه مرتبط','session_id',sessionOpts,'required data-material-session') +
           field('عنوان منبع','title','text','required') +
           select('نوع منبع','material_type',[
             {value:'text',label:'متن آموزشی'},
@@ -556,7 +556,7 @@
           '<label>انتخاب فایل (حداکثر ۵۰ مگابایت)<input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.txt,.mp4"></label>' +
           '<label class="lms-check"><input type="checkbox" name="is_published" checked> انتشار برای دانشجو (در صورت اتصال به جلسه، پس از ثبت برگزاری آزاد می‌شود)</label>' +
           '<div class="lms-form-actions">' + formEnd('ذخیره منبع') + '</div></form>') +
-        materialsCards(list,true);
+        groupedMaterialLibrary(data.classes,list,true);
     }
     return studentMaterialsPage();
   }
@@ -571,23 +571,59 @@
       '<div class="material-panel-body">'+body+'</div></details>';
   }
 
+  // Every class has a visible heading; each session is its own initially closed disclosure.
+  function materialSessionOptions(classId) {
+    return [{value:'',label:'انتخاب جلسه یا منبع عمومی…'},
+      {value:'__general__',label:'منبع عمومی درس (بدون جلسه)'}].concat(
+      classId ? data.sessions.filter(s=>s.class_id===classId).slice()
+        .sort((a,b)=>Number(a.session_number)-Number(b.session_number))
+        .map(s=>({value:s.id,label:'جلسه '+fa(s.session_number)+' ـ '+s.title})) : []);
+  }
+
+  function groupedMaterialLibrary(classes,materials,teacher) {
+    const ordered=classes.slice().sort((a,b)=> {
+      if (selectedClassId && a.id!==b.id) {
+        if (a.id===selectedClassId) return -1;
+        if (b.id===selectedClassId) return 1;
+      }
+      return classTitle(a).localeCompare(classTitle(b),'fa');
+    });
+    const blocks=ordered.map(c=>{
+      const sessions=data.sessions.filter(s=>s.class_id===c.id&&(teacher||s.status==='held'))
+        .slice().sort((a,b)=>Number(a.session_number)-Number(b.session_number));
+      const ids=new Set(sessions.map(s=>s.id));
+      const list=materials.filter(m=>m.class_id===c.id&&(teacher||(m.is_published===true&&(!m.session_id||ids.has(m.session_id)))));
+      const general=list.filter(m=>!m.session_id);
+      const panels=sessions.map(s=>{
+        const linked=list.filter(m=>m.session_id===s.id);
+        const status=s.status==='held'?'برگزار شده':s.status==='cancelled'?'لغو شده':'برنامه‌ریزی‌شده';
+        const subtitle=status+(s.session_date?' · '+date(s.session_date):'');
+        return materialPanel('session:'+s.id,'session','جلسه '+fa(s.session_number)+(s.title?' — '+s.title:''),subtitle,linked.length,
+          linked.length?materialsCards(linked,teacher):empty(teacher?'هنوز منبعی برای این جلسه ثبت نشده است.':'هنوز منبعی برای این جلسه منتشر نشده است.'));
+      }).join('');
+      const generalPanel=general.length?materialPanel('general:'+c.id,'session','منابع عمومی درس','منابع بدون جلسه مشخص',general.length,materialsCards(general,teacher)):'';
+      // Do not guess links for old unassigned or inconsistent records. Staff can still see them.
+      const unmatched=teacher?list.filter(m=>m.session_id&&!ids.has(m.session_id)):[];
+      const unmatchedPanel=unmatched.length?materialPanel('unmatched:'+c.id,'session','منابع نیازمند بررسی','جلسهٔ مرتبط در فهرست این کلاس نیست.',unmatched.length,materialsCards(unmatched,true)):'';
+      return '<section class="material-class-group" data-material-class-group="'+esc(c.id)+'">'+
+        '<header class="material-class-header"><div><h3>'+esc(classTitle(c))+'</h3><p>'+
+        fa(sessions.length)+' جلسه · '+fa(list.length)+' منبع آموزشی</p></div></header>'+
+        '<div class="material-session-stack">'+(panels+generalPanel+unmatchedPanel||empty(teacher?'هنوز جلسه یا منبعی ثبت نشده است.':'هنوز منبعی برای شما آزاد نشده است.'))+'</div></section>';
+    });
+    // Preserve staff visibility for an inconsistent/deleted-class record rather than lose it.
+    if(teacher){
+      const ids=new Set(ordered.map(c=>c.id));
+      const unmatched=materials.filter(m=>!ids.has(m.class_id));
+      if(unmatched.length)blocks.push(materialPanel('unmatched:class','session','منابع نیازمند بررسی','کلاس مرتبط در فهرست موجود نیست.',unmatched.length,materialsCards(unmatched,true)));
+    }
+    return '<div class="material-library material-library-sessions">'+(blocks.join('')||empty(teacher?'هنوز منبعی ثبت نشده است.':'هنوز در کلاس فعالی عضو نیستید.'))+'</div>';
+  }
+
   function studentMaterialsPage(){
     const activeIds=new Set(data.enrollments.filter(e=>e.student_id===profile.id&&e.status==='active').map(e=>e.class_id));
-    const classes=data.classes.filter(c=>activeIds.has(c.id)).slice().sort((a,b)=>classTitle(a).localeCompare(classTitle(b),'fa'));
-    const intro=heading('منابع آموزشی','درس خود را انتخاب کنید و سپس منابع هر جلسه را مشاهده کنید.');
-    if(!classes.length)return intro+empty('هنوز در کلاس فعالی عضو نیستید.');
-    return intro+'<div class="material-library">'+classes.map(c=>{
-      const sessions=data.sessions.filter(s=>s.class_id===c.id&&s.status==='held').slice().sort((a,b)=>Number(a.session_number)-Number(b.session_number));
-      const sessionIds=new Set(sessions.map(s=>s.id));
-      const list=data.materials.filter(m=>m.class_id===c.id&&m.is_published===true&&(!m.session_id||sessionIds.has(m.session_id)));
-      const general=list.filter(m=>!m.session_id);
-      const items=(general.length?materialPanel('general:'+c.id,'session','منابع عمومی درس','منابع بدون جلسه مشخص',general.length,materialsCards(general,false)):'')+
-        sessions.map(s=>{
-          const materials=list.filter(m=>m.session_id===s.id);
-          return materialPanel('session:'+s.id,'session','جلسه '+fa(s.session_number)+(s.title?' — '+s.title:''),'جلسه برگزار شده',materials.length,materials.length?materialsCards(materials,false):empty('هنوز منبعی برای این جلسه منتشر نشده است.'));
-        }).join('');
-      return materialPanel('class:'+c.id,'course',classTitle(c),fa(sessions.length)+' جلسه برگزار شده',list.length,items||empty('هنوز منبعی برای شما آزاد نشده است.'));
-    }).join('')+'</div>';
+    const classes=data.classes.filter(c=>activeIds.has(c.id));
+    const intro=heading('منابع آموزشی','برای مشاهدهٔ منابع هر جلسه، روی همان جلسه بزنید.');
+    return intro+groupedMaterialLibrary(classes,data.materials,false);
   }
 
   function materialsCards(list, teacher) {
@@ -1173,7 +1209,7 @@
   }
 
   function render() {
-    if(page==='materials'&&!isStaff()&&root.querySelector('.material-library')){
+    if(page==='materials'&&root.querySelector('.material-library-sessions')){
       openMaterialPanels=new Set(Array.from(root.querySelectorAll('details[data-material-panel][open]'),el=>el.dataset.materialPanel));
     }
     shell();
@@ -1298,6 +1334,10 @@
         case 'create-material': {
           const type = v('material_type');
           const classId = v('class_id');
+          const selectedSession = v('session_id');
+          if (!selectedSession) throw new Error('جلسه مرتبط یا گزینه منبع عمومی را انتخاب کنید.');
+          const sessionId = selectedSession === '__general__' ? null : selectedSession;
+          if (sessionId && !data.sessions.some(s=>s.id===sessionId&&s.class_id===classId)) throw new Error('جلسه انتخاب‌شده به این کلاس تعلق ندارد.');
           const file = form.elements.file && form.elements.file.files[0];
           if (type === 'text' && !v('content')) throw new Error('متن آموزشی را وارد کنید.');
           if ((type === 'link' || type === 'video') && !v('external_url')) throw new Error('آدرس منبع را وارد کنید.');
@@ -1311,7 +1351,7 @@
             if (uploaded.error) throw uploaded.error;
           }
           await run(client.from('materials').insert({
-            class_id:classId,session_id:v('session_id') || null,title:v('title'),
+            class_id:classId,session_id:sessionId,title:v('title'),
             description:v('description') || null,material_type:type,
             content:type === 'text' ? v('content') : null,
             external_url:(type === 'link' || type === 'video') ? v('external_url') : null,
@@ -1458,6 +1498,13 @@
       updateExamQuestionNavigation(examForm,activeExamQuestionIndex(examForm));
       queueExamDraftSave(examForm);
     }
+    if(el && el.matches && el.matches('[data-material-class]')){
+      const chooser=el.closest('form[data-form="create-material"]')?.querySelector('[data-material-session]');
+      if(chooser) {
+        chooser.innerHTML=materialSessionOptions(el.value).map(o=>'<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>').join('');
+        chooser.value='';
+      }
+    }
     const kind = el && el.dataset ? el.dataset.change : '';
     if (!kind) return;
     if (kind === 'video-class') {selectedClassId=el.value;loadVideo();return;}
@@ -1494,7 +1541,7 @@
       } else if (action === 'open-class') {
         selectedClassId = id;
         page = isStaff() ? 'students' : 'materials';
-        if(!isStaff())openMaterialPanels=new Set(['class:'+id]);
+        if(!isStaff())openMaterialPanels=new Set();
         render();
       } else if (action === 'class-students') {
         selectedClassId = id;
